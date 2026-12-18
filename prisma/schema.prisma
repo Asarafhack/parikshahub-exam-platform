@@ -1,0 +1,390 @@
+// Prisma Schema for ParikshaHub
+// Uses PostgreSQL multi-schema isolation so each service owns its tables and invariants.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["application", "payment", "allocation", "admit_card", "scanning", "scoring", "objections", "results", "notifications", "department"]
+}
+
+// ==================== APPLICATION SERVICE ====================
+model Candidate {
+  id           String            @id @default(uuid())
+  email        String            @unique
+  phone        String            @unique
+  passwordHash String
+  role         String            @default("CANDIDATE")
+  profile      CandidateProfile?
+  applications Application[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@schema("application")
+}
+
+model CandidateProfile {
+  id          String    @id @default(uuid())
+  candidateId String    @unique
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  fullName    String
+  dob         DateTime
+  category    String    // GENERAL, OBC, SC, ST, EWS
+  photoKey    String?
+  photoVersion Int      @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@schema("application")
+}
+
+model Application {
+  id                       String                   @id @default(uuid())
+  candidateId              String
+  candidate                Candidate                @relation(fields: [candidateId], references: [id])
+  status                   String                   @default("DRAFT") // DRAFT, PENDING_PAYMENT, SUBMITTED, ALLOCATED, CANCELLED
+  feeWaiverEligible        Boolean                  @default(false)
+  pref1DistrictId          String
+  pref2DistrictId          String
+  pref3DistrictId          String
+  requiresGroundFloor      Boolean                  @default(false)
+  requiresScribe           Boolean                  @default(false)
+  submittedAt              DateTime?
+  statusHistory            ApplicationStatusHistory[]
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
+
+  @@index([submittedAt, id])
+  @@schema("application")
+}
+
+model ApplicationStatusHistory {
+  id            String      @id @default(uuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id])
+  fromStatus    String?
+  toStatus      String
+  reason        String?
+  correlationId String
+  createdAt     DateTime    @default(now())
+
+  @@schema("application")
+}
+
+// ==================== PAYMENT SERVICE ====================
+model Payment {
+  id             String               @id @default(uuid())
+  applicationId  String
+  candidateId    String
+  purpose        String               // EXAM_FEE, OBJECTION_FEE
+  amountPaise    Int
+  currency       String               @default("INR")
+  status         String               @default("INITIATED") // INITIATED, SUCCESS, FAILED, REFUNDED
+  idempotencyKey String               @unique
+  gatewayRef     String?              @unique
+  transactions   PaymentTransaction[]
+  refunds        Refund[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([applicationId, purpose])
+  @@schema("payment")
+}
+
+model PaymentTransaction {
+  id             String   @id @default(uuid())
+  paymentId      String
+  payment        Payment  @relation(fields: [paymentId], references: [id])
+  type           String   // CHARGE, REFUND, RECONCILIATION
+  amountPaise    Int
+  status         String
+  gatewayRef     String?
+  rawPayload     Json?
+  createdAt      DateTime @default(now())
+
+  @@schema("payment")
+}
+
+model PaymentWebhookEvent {
+  id          String   @id @default(uuid())
+  eventKey    String   @unique
+  gatewayRef  String
+  status      String
+  payload     Json
+  processedAt DateTime @default(now())
+
+  @@schema("payment")
+}
+
+model Refund {
+  id             String   @id @default(uuid())
+  paymentId      String
+  payment        Payment  @relation(fields: [paymentId], references: [id])
+  objectionId    String?  @unique
+  amountPaise    Int
+  status         String   @default("PENDING") // PENDING, COMPLETED, FAILED
+  idempotencyKey String   @unique
+  gatewayRef     String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@schema("payment")
+}
+
+// ==================== ALLOCATION SERVICE ====================
+model District {
+  id      String              @id @default(uuid())
+  code    String              @unique
+  name    String
+  centres ExaminationCentre[]
+
+  @@schema("allocation")
+}
+
+model ExaminationCentre {
+  id               String                @id @default(uuid())
+  districtId       String
+  district         District              @relation(fields: [districtId], references: [id])
+  code             String                @unique
+  name             String
+  totalSeats       Int                   // 200 to 1200
+  groundFloorSeats Int
+  scribeCapable    Boolean               @default(true)
+  isCancelled      Boolean               @default(false)
+  allocations      CandidateAllocation[]
+
+  @@schema("allocation")
+}
+
+model AllocationRun {
+  id            String                @id @default(uuid())
+  version       Int                   @unique
+  seed          String
+  status        String                // RUNNING, COMPLETED, FAILED
+  totalAssigned Int                   @default(0)
+  allocations   CandidateAllocation[]
+  createdAt     DateTime              @default(now())
+
+  @@schema("allocation")
+}
+
+model CandidateAllocation {
+  id            String            @id @default(uuid())
+  runId         String
+  run           AllocationRun     @relation(fields: [runId], references: [id])
+  applicationId String
+  candidateId   String
+  centreId      String
+  centre        ExaminationCentre @relation(fields: [centreId], references: [id])
+  shiftNumber   Int               // 1, 2, or 3
+  seatNumber    Int
+  isGroundFloor Boolean           @default(false)
+  hasScribe     Boolean           @default(false)
+  isActive      Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+
+  @@unique([applicationId, isActive])
+  @@unique([centreId, shiftNumber, seatNumber, isActive])
+  @@schema("allocation")
+}
+
+// ==================== ADMIT CARD SERVICE ====================
+model AdmitCard {
+  id            String             @id @default(uuid())
+  candidateId   String
+  applicationId String
+  currentVersion Int               @default(1)
+  status        String             @default("QUEUED") // QUEUED, GENERATING, READY, REVOKED
+  versions      AdmitCardVersion[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([applicationId])
+  @@schema("admit_card")
+}
+
+model AdmitCardVersion {
+  id          String    @id @default(uuid())
+  admitCardId String
+  admitCard   AdmitCard @relation(fields: [admitCardId], references: [id])
+  version     Int
+  qrToken     String    @unique
+  pdfObjectKey String
+  centreId    String
+  shiftNumber Int
+  photoVersion Int
+  isValid     Boolean   @default(true)
+  revokedAt   DateTime?
+  revokeReason String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([admitCardId, version])
+  @@schema("admit_card")
+}
+
+// ==================== SCANNING & SCORING ====================
+model ScanBatch {
+  id          String        @id @default(uuid())
+  hubId       String
+  batchHash   String        @unique
+  totalSheets Int
+  status      String        @default("UPLOADING") // UPLOADING, COMPLETED, FAILED
+  sheets      AnswerSheet[]
+  createdAt   DateTime      @default(now())
+
+  @@schema("scanning")
+}
+
+model AnswerSheet {
+  id             String     @id @default(uuid())
+  batchId        String?
+  batch          ScanBatch? @relation(fields: [batchId], references: [id])
+  candidateId    String
+  shiftNumber    Int
+  imageObjectKey String
+  contentHash    String     @unique
+  status         String     @default("INGESTED") // INGESTED, MANUAL_REVIEW, CORRUPT, ABSENT_FLAGGED, SCORED
+  responses      Json?
+  createdAt      DateTime   @default(now())
+
+  @@schema("scanning")
+}
+
+model AnswerKeyVersion {
+  id          String   @id @default(uuid())
+  shiftNumber Int
+  version     Int
+  isFinal     Boolean  @default(false)
+  questions   Json     // Array of { qNo, correctOptions: string[], isDropped: boolean }
+  createdAt   DateTime @default(now())
+
+  @@unique([shiftNumber, version])
+  @@schema("scoring")
+}
+
+model ScoreRecord {
+  id                   String   @id @default(uuid())
+  answerSheetId        String
+  candidateId          String
+  shiftNumber          Int
+  answerKeyVersionId   String
+  scoringAlgoVersion   String
+  normalisationVersion Int?
+  rawScore             Float
+  normalisedScore      Float?
+  correctCount         Int
+  wrongCount           Int
+  blankCount           Int
+  droppedContribution  Float
+  isCurrent            Boolean  @default(true)
+  calculatedAt         DateTime @default(now())
+
+  @@unique([answerSheetId, answerKeyVersionId])
+  @@schema("scoring")
+}
+
+// ==================== OBJECTIONS & RESULTS ====================
+model Objection {
+  id            String   @id @default(uuid())
+  candidateId   String
+  shiftNumber   Int
+  questionNo    Int
+  claimedOption String
+  rationale     String
+  paymentId     String   @unique
+  status        String   @default("SUBMITTED") // SUBMITTED, UPHELD, REJECTED
+  expertNotes   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@schema("objections")
+}
+
+model ResultRevision {
+  id              String   @id @default(uuid())
+  revisionNumber  Int      @unique
+  reason          String
+  publishedAt     DateTime
+  isPublished     Boolean  @default(false)
+  normalisationId String?
+  createdAt       DateTime @default(now())
+
+  @@schema("results")
+}
+
+model ResultSnapshot {
+  id              String   @id @default(uuid())
+  revisionNumber  Int
+  candidateId     String
+  rank            Int
+  rawScore        Float
+  normalisedScore Float
+  wrongCount      Int
+  dob             DateTime
+  departmentCode  String?
+  isSelected      Boolean  @default(false)
+  answerKeyVer    Int
+  normVer         Int
+  createdAt       DateTime @default(now())
+
+  @@unique([revisionNumber, candidateId])
+  @@index([revisionNumber, rank])
+  @@schema("results")
+}
+
+// ==================== NOTIFICATIONS, DEPARTMENT, OUTBOX/AUDIT ====================
+model Notification {
+  id            String   @id @default(uuid())
+  candidateId   String
+  eventType     String
+  channel       String   // SMS, WHATSAPP
+  idempotencyKey String  @unique
+  status        String   @default("QUEUED") // QUEUED, SENT, DELIVERED, DROPPED, FAILED
+  attempts      Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@schema("notifications")
+}
+
+model DepartmentDelivery {
+  id             String   @id @default(uuid())
+  departmentCode String
+  revisionNumber Int
+  idempotencyKey String   @unique
+  signature      String
+  status         String   @default("PENDING") // PENDING, DELIVERED, FAILED
+  attempts       Int      @default(0)
+  lastAttemptAt  DateTime?
+  createdAt      DateTime @default(now())
+
+  @@schema("department")
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid())
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  eventVersion  Int       @default(1)
+  correlationId String
+  payload       Json
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([publishedAt])
+  @@schema("application")
+}
+
+model InboxEvent {
+  id          String   @id @default(uuid())
+  eventId     String   @unique
+  consumer    String
+  processedAt DateTime @default(now())
+
+  @@schema("application")
+}

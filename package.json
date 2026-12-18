@@ -1,0 +1,43 @@
+{
+  "name": "parikshahub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ParikshaHub - Distributed Government Examination & Recruitment Platform",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "workers/*",
+    "simulators/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:property": "vitest run tests/property",
+    "scenario": "tsx scenarios/runner.ts",
+    "seed": "tsx scripts/seed.ts",
+    "dev:all": "tsx scripts/dev-orchestrator.ts",
+    "loadtest": "tsx load-tests/run-load-test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.7",
+    "@types/node": "^22.10.0",
+    "fast-check": "^3.23.1",
+    "supertest": "^7.0.0",
+    "@types/supertest": "^6.0.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "@types/cors": "^2.8.17",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "zod": "^3.24.1"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "@parikshahub/allocation-service",
+  "version": "1.0.0",
+  "main": "src/index.ts"
+}

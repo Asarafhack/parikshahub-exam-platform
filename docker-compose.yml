@@ -1,0 +1,303 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pariksha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pariksha_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-parikshahub}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-schemas.sql:/docker-entrypoint-initdb.d/init-schemas.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pariksha -d parikshahub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: pariksha
+      RABBITMQ_DEFAULT_PASS: pariksha_pass
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  application-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/application/src/server.ts
+    environment:
+      PORT: 4001
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=application
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-parikshahub-dev-jwt-secret-change-in-prod-32chars}
+    ports:
+      - "4001:4001"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4001/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/payment/src/server.ts
+    environment:
+      PORT: 4002
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=payment
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    ports:
+      - "4002:4002"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4002/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  allocation-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/allocation/src/server.ts
+    environment:
+      PORT: 4003
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=allocation
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    ports:
+      - "4003:4003"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  admit-card-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/admit-card/src/server.ts
+    environment:
+      PORT: 4004
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=admit_card
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+      MINIO_ENDPOINT: http://minio:9000
+    ports:
+      - "4004:4004"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      minio: { condition: service_healthy }
+
+  scanning-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/scanning/src/server.ts
+    environment:
+      PORT: 4005
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=scanning
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+      MINIO_ENDPOINT: http://minio:9000
+    ports:
+      - "4005:4005"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      minio: { condition: service_healthy }
+
+  scoring-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/scoring/src/server.ts
+    environment:
+      PORT: 4006
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=scoring
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    ports:
+      - "4006:4006"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  objection-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/objections/src/server.ts
+    environment:
+      PORT: 4007
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=objections
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    ports:
+      - "4007:4007"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  result-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/results/src/server.ts
+    environment:
+      PORT: 4008
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=results
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "4008:4008"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/notifications/src/server.ts
+    environment:
+      PORT: 4009
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=notifications
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    ports:
+      - "4009:4009"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  department-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: services/department/src/server.ts
+    environment:
+      PORT: 4010
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub?schema=department
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    ports:
+      - "4010:4010"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  admit-card-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: workers/admit-card-worker/src/worker.ts
+    environment:
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+      MINIO_ENDPOINT: http://minio:9000
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    deploy:
+      replicas: 2
+
+  scoring-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: workers/scoring-worker/src/worker.ts
+    environment:
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+    deploy:
+      replicas: 2
+
+  notification-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        SERVICE_ENTRY: workers/notification-worker/src/worker.ts
+    environment:
+      INFRA_MODE: ${INFRA_MODE:-infra}
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  frontend:
+    build:
+      context: apps/frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    depends_on:
+      - application-service
+      - result-service
+
+volumes:
+  pgdata:
+  miniodata:

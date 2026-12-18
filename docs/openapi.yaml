@@ -1,0 +1,74 @@
+openapi: 3.0.3
+info:
+  title: ParikshaHub API
+  version: 1.0.0
+  description: Distributed Government Examination & Recruitment Platform API
+paths:
+  /auth/register:
+    post:
+      summary: Register a candidate or staff user
+      responses:
+        '201': { description: Created with JWT tokens }
+  /auth/login:
+    post:
+      summary: Authenticate and receive access + refresh tokens
+      responses:
+        '200': { description: Authenticated }
+  /applications:
+    post:
+      summary: Submit examination application with 3 district preferences
+      responses:
+        '201': { description: Application created }
+  /payments/initiate:
+    post:
+      summary: Idempotently initiate ₹500 exam fee or ₹100 objection fee
+      responses:
+        '201': { description: Payment initiated }
+  /payments/callback:
+    post:
+      summary: Idempotent payment gateway webhook callback
+      responses:
+        '200': { description: Callback processed or deduplicated }
+  /allocations/run:
+    post:
+      summary: Run deterministic centre allocation
+      responses:
+        '200': { description: Allocation summary }
+  /centres/{id}/cancel:
+    post:
+      summary: Cancel centre and reallocate only affected candidates
+      responses:
+        '200': { description: Reallocation summary }
+  /admit-cards/verify/{qrToken}:
+    get:
+      summary: Public QR verification (rejects revoked/superseded cards with 410)
+      responses:
+        '200': { description: Valid admit card }
+        '410': { description: Card revoked or superseded }
+  /scans/upload/init:
+    post:
+      summary: Initialize resumable scan batch upload
+      responses:
+        '201': { description: Batch initialized }
+  /answer-keys:
+    post:
+      summary: Publish provisional or revised answer key version
+      responses:
+        '201': { description: Answer key created and rescore triggered if revised }
+  /results/publish:
+    post:
+      summary: Atomically publish numbered result revision at scheduled time
+      responses:
+        '201': { description: Published }
+        '425': { description: Too Early before scheduled publication minute }
+  /results/candidate/{candidateId}:
+    get:
+      summary: Candidate result lookup with mark breakdown and revision history
+      responses:
+        '200': { description: Result found }
+  /webhook/{departmentCode}:
+    post:
+      summary: Department endpoint webhook (verifies X-Pariksha-Signature HMAC-SHA256)
+      responses:
+        '200': { description: Accepted }
+        '401': { description: Invalid HMAC signature }

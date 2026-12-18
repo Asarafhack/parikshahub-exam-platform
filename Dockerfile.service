@@ -1,0 +1,12 @@
+FROM node:22-alpine AS base
+WORKDIR /app
+COPY package*.json ./
+COPY tsconfig.json ./
+COPY packages ./packages
+COPY services ./services
+COPY workers ./workers
+COPY simulators ./simulators
+RUN npm ci
+ARG SERVICE_ENTRY
+ENV SERVICE_ENTRY=${SERVICE_ENTRY}
+CMD ["sh", "-c", "npx tsx ${SERVICE_ENTRY}"]

@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "declaration": true,
+    "sourceMap": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "baseUrl": ".",
+    "paths": {
+      "@parikshahub/shared": ["packages/shared/src/index.ts"],
+      "@parikshahub/event-contracts": ["packages/event-contracts/src/index.ts"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "apps/frontend"]
+}
