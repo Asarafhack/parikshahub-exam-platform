@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import nodemailer from 'nodemailer';
 import { globalClock } from '@parikshahub/shared';
 
 export interface EmailMessage {
@@ -28,6 +29,36 @@ export class DevMockEmailTransport implements EmailTransport {
   }
 }
 
+export class SmtpEmailTransport implements EmailTransport {
+  name = 'nodemailer-smtp-transport';
+  private transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: process.env.SMTP_SECURE === 'true',
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  });
+
+  async sendMail(msg: EmailMessage): Promise<{ accepted: boolean }> {
+    const info = await this.transporter.sendMail({
+      from: process.env.MAIL_FROM ?? 'no-reply@parikshahub.example',
+      to: msg.to,
+      subject: msg.subject,
+      text: msg.text,
+    });
+    return { accepted: (info.accepted?.length ?? 0) > 0 };
+  }
+}
+
+function createDefaultEmailTransport(): EmailTransport {
+  if (!process.env.VITEST && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+    return new SmtpEmailTransport();
+  }
+  return new DevMockEmailTransport();
+}
+
 export interface OtpRecord {
   email: string;
   otpHash: string;
@@ -46,7 +77,7 @@ export class OtpService {
   private readonly otpSecret = process.env.OTP_SECRET ?? process.env.JWT_SECRET ?? 'parikshahub-dev-otp-secret';
   lastIssuedForTestOnly: string | null = null; // Never exposed in HTTP responses or logs
 
-  constructor(public transport: EmailTransport = new DevMockEmailTransport()) {}
+  constructor(public transport: EmailTransport = createDefaultEmailTransport()) {}
 
   private hashOtp(email: string, otp: string): string {
     return crypto.createHmac('sha256', this.otpSecret).update(`${email.toLowerCase()}:${otp}`).digest('hex');
