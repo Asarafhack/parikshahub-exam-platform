@@ -177,4 +177,6 @@ async function main() {
   console.log('[ParikshaHub] Demo token (admin):', signAccessToken({ sub: 'user-admin', email: 'admin@parikshahub.gov.in', role: 'ADMIN' }));
 }
 
-main();
+if (process.argv[1]?.includes('dev-orchestrator')) {
+  main();
+}

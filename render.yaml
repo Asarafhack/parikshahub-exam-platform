@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: parikshahub
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm --workspace=apps/frontend run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: INFRA_MODE
+        value: local
+      - key: NODE_ENV
+        value: production
+      - key: VITE_SHOW_DEMO_HINTS
+        value: "false"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: OTP_SECRET
+        generateValue: true
+      - key: DEPARTMENT_HMAC_SECRET
+        generateValue: true

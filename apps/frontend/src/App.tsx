@@ -1,21 +1,22 @@
 import { useState, useEffect } from 'react';
 import { Routes, Route, Link, useNavigate } from 'react-router-dom';
 
+const IS_PROD = import.meta.env.PROD;
 const API = {
-  APP: 'http://localhost:4001',
-  PAY: 'http://localhost:4002',
-  ALLOC: 'http://localhost:4003',
-  ADMIT: 'http://localhost:4004',
-  SCAN: 'http://localhost:4005',
-  SCORE: 'http://localhost:4006',
-  OBJ: 'http://localhost:4007',
-  RESULT: 'http://localhost:4008',
-  NOTIF: 'http://localhost:4009',
-  DEPT: 'http://localhost:4010',
-  CONFIG: 'http://localhost:4011',
-  RECRUIT: 'http://localhost:4012',
-  SUPPORT: 'http://localhost:4013',
-  AI: 'http://localhost:4014',
+  APP: IS_PROD ? '/api/app' : 'http://localhost:4001',
+  PAY: IS_PROD ? '/api/pay' : 'http://localhost:4002',
+  ALLOC: IS_PROD ? '/api/alloc' : 'http://localhost:4003',
+  ADMIT: IS_PROD ? '/api/admit' : 'http://localhost:4004',
+  SCAN: IS_PROD ? '/api/scan' : 'http://localhost:4005',
+  SCORE: IS_PROD ? '/api/score' : 'http://localhost:4006',
+  OBJ: IS_PROD ? '/api/obj' : 'http://localhost:4007',
+  RESULT: IS_PROD ? '/api/result' : 'http://localhost:4008',
+  NOTIF: IS_PROD ? '/api/notif' : 'http://localhost:4009',
+  DEPT: IS_PROD ? '/api/dept' : 'http://localhost:4010',
+  CONFIG: IS_PROD ? '/api/config' : 'http://localhost:4011',
+  RECRUIT: IS_PROD ? '/api/recruit' : 'http://localhost:4012',
+  SUPPORT: IS_PROD ? '/api/support' : 'http://localhost:4013',
+  AI: IS_PROD ? '/api/ai' : 'http://localhost:4014',
 };
 
 interface AuthState {

@@ -22,6 +22,7 @@
     "seed:scale:pg": "tsx scripts/import-postgres.ts",
     "test:backup-restore": "tsx scripts/backup-restore-test.ts",
     "dev:all": "tsx scripts/dev-orchestrator.ts",
+    "start:prod": "tsx scripts/prod-gateway.ts",
     "loadtest": "tsx load-tests/run-load-test.ts",
     "typecheck": "tsc --noEmit"
   },
