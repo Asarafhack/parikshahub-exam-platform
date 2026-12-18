@@ -18,9 +18,17 @@ const API = {
   AI: 'http://localhost:4014',
 };
 
+const SHOW_DEMO_HINTS = import.meta.env.VITE_SHOW_DEMO_HINTS === 'true';
+
 interface AuthState {
   token: string;
   user: { id: string; email: string; role: string; fullName: string };
+}
+
+interface ToastItem {
+  id: number;
+  kind: 'success' | 'error' | 'info';
+  text: string;
 }
 
 function getDefaultPortalForRole(role: string): string {
@@ -61,18 +69,12 @@ const cardStyle: React.CSSProperties = {
   boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)',
 };
 
-interface ToastItem {
-  id: number;
-  kind: 'success' | 'error' | 'info';
-  text: string;
-}
-
 const btnPrimary: React.CSSProperties = {
-  background: '#1e3a8a',
+  background: '#1d4ed8',
   color: '#ffffff',
   border: 'none',
   borderRadius: 6,
-  padding: '8px 14px',
+  padding: '9px 15px',
   cursor: 'pointer',
   fontWeight: 600,
   fontSize: 13,
@@ -83,13 +85,14 @@ const btnSecondary: React.CSSProperties = {
   color: '#0f172a',
   border: '1px solid #cbd5e1',
   borderRadius: 6,
-  padding: '7px 12px',
+  padding: '8px 13px',
   cursor: 'pointer',
   fontSize: 13,
+  fontWeight: 500,
 };
 
 const inputStyle: React.CSSProperties = {
-  padding: '8px 10px',
+  padding: '9px 11px',
   borderRadius: 6,
   border: '1px solid #cbd5e1',
   width: '100%',
@@ -105,7 +108,7 @@ function StatusBadge({ label, tone = 'blue' }: { label: string; tone?: 'blue' | 
     red: { bg: '#fee2e2', fg: '#991b1b' },
   }[tone];
   return (
-    <span style={{ background: colors.bg, color: colors.fg, padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
+    <span style={{ background: colors.bg, color: colors.fg, padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700, letterSpacing: 0.2 }}>
       {label}
     </span>
   );
@@ -124,16 +127,16 @@ function RoleGuard({
 }) {
   if (!auth) {
     return (
-      <div style={cardStyle}>
+      <div className="ph-card" style={cardStyle}>
         <h3 style={{ marginTop: 0, color: '#991b1b' }}>Authentication Required</h3>
         <p style={{ color: '#475569' }}>Please sign in to access the <strong>{portalName}</strong>.</p>
-        <Link to="/login" style={{ ...btnPrimary, textDecoration: 'none', display: 'inline-block' }}>Go to Sign In</Link>
+        <Link to="/login" className="ph-btn" style={{ ...btnPrimary, textDecoration: 'none', display: 'inline-block' }}>Go to Sign In</Link>
       </div>
     );
   }
   if (!allowedRoles.includes(auth.user.role)) {
     return (
-      <div style={cardStyle}>
+      <div className="ph-card" style={cardStyle}>
         <h3 style={{ marginTop: 0, color: '#991b1b' }}>403 — Access Denied</h3>
         <p style={{ color: '#475569' }}>
           Your role <strong>{auth.user.role}</strong> does not have permission to access the <strong>{portalName}</strong>.
@@ -159,9 +162,7 @@ export default function App() {
   function notify(kind: ToastItem['kind'], text: string) {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     setToasts((prev) => [...prev, { id, kind, text }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3600);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3800);
   }
 
   function saveAuth(next: AuthState | null) {
@@ -170,9 +171,7 @@ export default function App() {
     else sessionStorage.removeItem('parikshahub_auth');
   }
 
-  const visibleLinks = auth
-    ? PORTAL_LINKS.filter((l) => l.roles.includes(auth.user.role))
-    : [];
+  const visibleLinks = auth ? PORTAL_LINKS.filter((l) => l.roles.includes(auth.user.role)) : [];
 
   async function handleLogout() {
     if (auth) {
@@ -188,24 +187,34 @@ export default function App() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f1f5f9', color: '#0f172a', display: 'flex', flexDirection: 'column' }}>
-      <header className="ph-header" style={{ background: '#0f172a', color: '#ffffff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <Link to="/" style={{ textDecoration: 'none', color: '#ffffff' }}>
-          <strong style={{ fontSize: 20, letterSpacing: 0.3 }}>ParikshaHub</strong>
-          <div style={{ fontSize: 12, color: '#94a3b8' }}>Saptagiri State Recruitment Board</div>
+      <header className="ph-header" style={{ background: 'rgba(15, 23, 42, 0.96)', color: '#ffffff', padding: '12px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, borderBottom: '2px solid #d97706' }}>
+        <Link to="/" style={{ textDecoration: 'none', color: '#ffffff', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <img src="/logo.svg" alt="ParikshaHub Emblem" width={36} height={36} />
+          <div>
+            <strong style={{ fontSize: 18, letterSpacing: 0.3, display: 'block', lineHeight: 1.1 }}>ParikshaHub</strong>
+            <span style={{ fontSize: 11, color: '#cbd5e1' }}>Saptagiri State Recruitment Board</span>
+          </div>
         </Link>
+
         <nav style={{ display: 'flex', gap: 16, fontSize: 13, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Link to="/" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Home</Link>
+          <Link to="/" style={{ color: '#e2e8f0', textDecoration: 'none', fontWeight: 500 }}>Home</Link>
+          {!auth && (
+            <>
+              <a href="/#notices" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Notices</a>
+              <a href="/#verify-qr" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Verify QR</a>
+            </>
+          )}
           {visibleLinks.map((l) => (
             <Link key={l.path} to={l.path} style={{ color: '#93c5fd', textDecoration: 'none', fontWeight: 600 }}>
               {l.label}
             </Link>
           ))}
           {!auth ? (
-            <Link to="/login" style={{ ...btnPrimary, textDecoration: 'none', background: '#2563eb' }}>Candidate / Staff Sign In</Link>
+            <Link to="/login" className="ph-btn" style={{ ...btnPrimary, textDecoration: 'none' }}>Sign In</Link>
           ) : (
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               <span style={{ fontSize: 12, color: '#cbd5e1' }}>{auth.user.fullName} ({auth.user.role})</span>
-              <button onClick={handleLogout} style={{ ...btnSecondary, padding: '5px 10px' }}>Sign Out</button>
+              <button onClick={handleLogout} className="ph-btn" style={{ ...btnSecondary, padding: '6px 10px' }}>Sign Out</button>
             </div>
           )}
         </nav>
@@ -214,9 +223,9 @@ export default function App() {
       <main className="ph-main ph-page" style={{ maxWidth: 1180, width: '100%', margin: '0 auto', padding: 24, flex: 1, boxSizing: 'border-box' }}>
         <Routes>
           <Route path="/" element={<PublicPortal />} />
-          <Route path="/login" element={<LoginPage onSuccess={(a) => { saveAuth(a); notify('success', `Welcome, ${a.user.fullName}`); navigate(getDefaultPortalForRole(a.user.role)); }} />} />
+          <Route path="/login" element={<LoginPage onSuccess={(a) => { saveAuth(a); notify('success', `Signed in as ${a.user.fullName}`); navigate(getDefaultPortalForRole(a.user.role)); }} />} />
           <Route path="/candidate" element={<RoleGuard auth={auth} allowedRoles={['CANDIDATE', 'ADMIN', 'SUPER_ADMIN']} portalName="Candidate Portal"><CandidatePortal auth={auth!} notify={notify} /></RoleGuard>} />
-          <Route path="/admin" element={<RoleGuard auth={auth} allowedRoles={['ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER']} portalName="Board Administration Portal"><AdminControlCentre auth={auth!} /></RoleGuard>} />
+          <Route path="/admin" element={<RoleGuard auth={auth} allowedRoles={['ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER']} portalName="Board Administration Portal"><AdminControlCentre auth={auth!} notify={notify} /></RoleGuard>} />
           <Route path="/centre" element={<RoleGuard auth={auth} allowedRoles={['CENTRE_OPERATOR', 'EXAM_CONTROLLER', 'ADMIN', 'SUPER_ADMIN']} portalName="Examination Centre Portal"><CentrePortal auth={auth!} /></RoleGuard>} />
           <Route path="/evaluator" element={<RoleGuard auth={auth} allowedRoles={['EVALUATOR', 'SUBJECT_EXPERT', 'SCANNING_OPERATOR', 'ADMIN', 'SUPER_ADMIN']} portalName="Evaluator Portal"><EvaluatorPortal auth={auth!} /></RoleGuard>} />
           <Route path="/support" element={<RoleGuard auth={auth} allowedRoles={['SUPPORT_AGENT', 'SUPPORT_MANAGER', 'HELPDESK_OPERATOR', 'ADMIN', 'SUPER_ADMIN']} portalName="Support Operations Portal"><SupportPortal auth={auth!} /></RoleGuard>} />
@@ -226,8 +235,17 @@ export default function App() {
         </Routes>
       </main>
 
-      <footer style={{ textAlign: 'center', padding: 16, fontSize: 12, color: '#64748b', borderTop: '1px solid #e2e8f0', background: '#ffffff' }}>
-        Saptagiri State Recruitment Board · ParikshaHub Distributed Examination Platform · <Link to="/login" style={{ color: '#1e3a8a' }}>Staff & Candidate Portal Sign In</Link>
+      <footer style={{ padding: '18px 24px', fontSize: 12, color: '#475569', borderTop: '1px solid #cbd5e1', background: '#ffffff' }}>
+        <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <img src="/logo.svg" alt="ParikshaHub" width={20} height={20} />
+            <span><strong>Saptagiri State Recruitment Board</strong> · ParikshaHub Examination Portal</span>
+          </div>
+          <div style={{ display: 'flex', gap: 16 }}>
+            <span>Accessibility & Scribe Support Available</span>
+            <Link to="/login" style={{ color: '#1d4ed8', fontWeight: 600, textDecoration: 'none' }}>Staff & Candidate Sign In</Link>
+          </div>
+        </div>
       </footer>
 
       <div className="ph-toast-container" aria-live="polite">
@@ -243,21 +261,37 @@ export default function App() {
 }
 
 function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
-  const [mode, setMode] = useState<'login' | 'register' | 'otp'>('login');
-  const [email, setEmail] = useState('candidate@parikshahub.gov.in');
-  const [password, setPassword] = useState('Demo@1234');
+  const [mode, setMode] = useState<'login' | 'otp' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [otp, setOtp] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('9876543210');
+  const [phone, setPhone] = useState('');
   const [dob, setDob] = useState('1998-05-15');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setNotice('');
+
+    if (!email.includes('@')) return setError('Please enter a valid email address.');
+    if (mode === 'login' && password.length < 6) return setError('Password must be at least 6 characters.');
+    if (mode === 'otp' && otp.trim().length !== 6) return setError('Please enter the 6-digit verification code.');
+    if (mode === 'register' && (fullName.trim().length < 2 || phone.trim().length < 10)) {
+      return setError('Please enter your full name and a valid 10-digit mobile number.');
+    }
+
     setLoading(true);
     try {
       const url =
@@ -273,12 +307,12 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? 'Authentication failed');
+        setError(data.error ?? 'Authentication failed. Please check your credentials.');
       } else {
         onSuccess({ token: data.accessToken, user: data.user });
       }
     } catch {
-      setError('Cannot reach Application Service on :4001. Run `npm run dev:all`.');
+      setError('Cannot reach Application Service on :4001. Ensure backend services are running.');
     } finally {
       setLoading(false);
     }
@@ -286,57 +320,76 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
 
   async function sendOtp() {
     setError('');
+    if (!email.includes('@')) return setError('Enter your registered email address first.');
     const res = await fetch(`${API.APP}/auth/otp/request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
     const data = await res.json();
-    setNotice(data.message ?? 'OTP requested');
+    if (!res.ok) return setError(data.error ?? 'Failed to send OTP.');
+    setNotice(data.message ?? 'Verification code sent if account exists.');
+    setOtpCooldown(30);
   }
 
   return (
-    <div style={{ maxWidth: 480, margin: '24px auto', ...cardStyle }}>
-      <h2 style={{ marginTop: 0 }}>{mode === 'login' ? 'Sign In to ParikshaHub' : mode === 'otp' ? 'Email OTP Login' : 'Candidate Registration'}</h2>
+    <div className="ph-card" style={{ maxWidth: 460, margin: '24px auto', ...cardStyle }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+        <img src="/logo.svg" alt="ParikshaHub" width={34} height={34} />
+        <div>
+          <h2 style={{ margin: 0, fontSize: 18 }}>ParikshaHub Portal Access</h2>
+          <div style={{ fontSize: 12, color: '#64748b' }}>Saptagiri State Recruitment Board</div>
+        </div>
+      </div>
+
+      <div className="ph-tabs">
+        <button type="button" className={`ph-tab ${mode === 'login' ? 'active' : ''}`} onClick={() => { setMode('login'); setError(''); }}>Password</button>
+        <button type="button" className={`ph-tab ${mode === 'otp' ? 'active' : ''}`} onClick={() => { setMode('otp'); setError(''); }}>Email OTP</button>
+        <button type="button" className={`ph-tab ${mode === 'register' ? 'active' : ''}`} onClick={() => { setMode('register'); setError(''); }}>Register</button>
+      </div>
+
       <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }}>
         {mode === 'register' && (
           <>
-            <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name" style={inputStyle} required />
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Mobile Number" style={inputStyle} required />
+            <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Full Name (as per official ID)" style={inputStyle} required />
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Mobile Number (10 digits)" style={inputStyle} required />
             <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} style={inputStyle} required />
           </>
         )}
-        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" style={inputStyle} required />
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" style={inputStyle} required />
         {mode === 'otp' ? (
           <div style={{ display: 'flex', gap: 8 }}>
-            <input value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit OTP" style={inputStyle} required />
-            <button type="button" style={btnSecondary} onClick={sendOtp}>Send OTP</button>
+            <input value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit OTP" maxLength={6} style={inputStyle} required />
+            <button type="button" className="ph-btn" style={btnSecondary} disabled={otpCooldown > 0} onClick={sendOtp}>
+              {otpCooldown > 0 ? `Resend (${otpCooldown}s)` : 'Send OTP'}
+            </button>
           </div>
         ) : (
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" style={inputStyle} required />
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" style={inputStyle} required />
+            <button type="button" className="ph-btn" style={btnSecondary} onClick={() => setShowPw((s) => !s)}>{showPw ? 'Hide' : 'Show'}</button>
+          </div>
         )}
-        <button type="submit" style={btnPrimary} disabled={loading}>
-          {loading ? 'Please wait...' : mode === 'login' ? 'Sign In' : mode === 'otp' ? 'Verify & Sign In' : 'Create Account'}
+        <button type="submit" className="ph-btn" style={btnPrimary} disabled={loading}>
+          {loading ? 'Authenticating...' : mode === 'login' ? 'Sign In' : mode === 'otp' ? 'Verify & Sign In' : 'Create Candidate Account'}
         </button>
       </form>
-      {notice && <div style={{ marginTop: 10, padding: 10, background: '#dcfce7', color: '#166534', borderRadius: 6, fontSize: 13 }}>{notice}</div>}
-      {error && <div style={{ marginTop: 10, padding: 10, background: '#fee2e2', color: '#991b1b', borderRadius: 6, fontSize: 13 }}>{error}</div>}
-      <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" style={btnSecondary} onClick={() => setMode(mode === 'otp' ? 'login' : 'otp')}>
-          {mode === 'otp' ? 'Password Login' : 'Email OTP'}
-        </button>
-        <button type="button" style={btnSecondary} onClick={() => setMode(mode === 'register' ? 'login' : 'register')}>
-          {mode === 'register' ? 'Existing User? Sign In' : 'New Candidate? Register'}
-        </button>
-        <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('candidate@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Demo Candidate</button>
-        <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('admin@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Demo Admin</button>
-      </div>
+
+      {notice && <div style={{ marginTop: 12, padding: 10, background: '#dcfce7', color: '#166534', borderRadius: 6, fontSize: 13 }}>{notice}</div>}
+      {error && <div style={{ marginTop: 12, padding: 10, background: '#fee2e2', color: '#991b1b', borderRadius: 6, fontSize: 13 }}>{error}</div>}
+
+      {SHOW_DEMO_HINTS && (
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed #cbd5e1', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('candidate@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Fill Candidate</button>
+          <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('admin@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Fill Admin</button>
+        </div>
+      )}
     </div>
   );
 }
 
 function PublicPortal() {
-  const [recruitments, setRecruitments] = useState<Array<{ id: string; code: string; title: string; vacancies: number; openDate: string; closeDate: string }>>([]);
+  const [recruitments, setRecruitments] = useState<Array<{ id: string; code: string; title: string; vacancies: number }>>([]);
   const [kb, setKb] = useState<Array<{ id: string; title: string; body: string }>>([]);
   const [qrToken, setQrToken] = useState('');
   const [qrResult, setQrResult] = useState<{ valid: boolean; reason?: string; centreId?: string; shiftNumber?: number; version?: number } | null>(null);
@@ -347,23 +400,52 @@ function PublicPortal() {
   }, []);
 
   async function verifyQr() {
-    const res = await fetch(`${API.ADMIT}/admit-cards/verify/${encodeURIComponent(qrToken)}`);
+    if (!qrToken.trim()) return;
+    const res = await fetch(`${API.ADMIT}/admit-cards/verify/${encodeURIComponent(qrToken.trim())}`);
     setQrResult(await res.json());
   }
 
   return (
-    <div style={{ display: 'grid', gap: 20 }}>
-      <section style={{ ...cardStyle, background: '#1e3a8a', color: '#ffffff' }}>
-        <h2 style={{ margin: '0 0 6px 0' }}>Saptagiri State Combined Recruitment 2026</h2>
-        <p style={{ margin: 0, color: '#dbeafe', fontSize: 14 }}>
-          Official recruitment, examination centre allocation, admit card verification, and merit publication portal.
-        </p>
+    <div style={{ display: 'grid', gap: 22 }}>
+      <section className="ph-hero">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
+          <div style={{ maxWidth: 680 }}>
+            <StatusBadge label="OFFICIAL RECRUITMENT PORTAL · 2026 CYCLE" tone="amber" />
+            <h1 style={{ margin: '10px 0 8px', fontSize: 28, lineHeight: 1.2 }}>Saptagiri State Combined Recruitment 2026</h1>
+            <p style={{ margin: 0, color: '#dbeafe', fontSize: 14, lineHeight: 1.5 }}>
+              Transparent, deterministic examination centre allocation, verifiable QR admit cards, and immutable merit publication.
+            </p>
+            <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+              <Link to="/login" className="ph-btn" style={{ ...btnPrimary, background: '#d97706', textDecoration: 'none' }}>Apply / Candidate Sign In</Link>
+              <a href="#verify-qr" className="ph-btn" style={{ ...btnSecondary, textDecoration: 'none' }}>Verify Admit Card QR</a>
+            </div>
+          </div>
+          <img src="/logo.svg" alt="SSRB Seal" width={72} height={72} style={{ opacity: 0.95 }} />
+        </div>
+
+        <div className="ph-stat-strip">
+          <div className="ph-stat-box"><div style={{ fontSize: 20, fontWeight: 700 }}>3,200</div><div style={{ fontSize: 12, color: '#dbeafe' }}>Available Posts</div></div>
+          <div className="ph-stat-box"><div style={{ fontSize: 20, fontWeight: 700 }}>450</div><div style={{ fontSize: 12, color: '#dbeafe' }}>Exam Centres</div></div>
+          <div className="ph-stat-box"><div style={{ fontSize: 20, fontWeight: 700 }}>30</div><div style={{ fontSize: 12, color: '#dbeafe' }}>Districts</div></div>
+          <div className="ph-stat-box"><div style={{ fontSize: 20, fontWeight: 700 }}>3 Shifts</div><div style={{ fontSize: 12, color: '#dbeafe' }}>Across 2 Exam Days</div></div>
+        </div>
       </section>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>Active Recruitment Notifications</h3>
-          {recruitments.length === 0 ? <p style={{ color: '#64748b' }}>No active recruitments published yet.</p> : (
+      <section>
+        <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 8, textTransform: 'uppercase' }}>Examination Lifecycle</div>
+        <div className="ph-lifecycle">
+          {['1. Apply', '2. Pay Fee / Waiver', '3. Centre Allocation', '4. Admit Card', '5. Exam & OMR', '6. Merit Result'].map((s) => (
+            <span key={s} className="ph-step-pill">{s}</span>
+          ))}
+        </div>
+      </section>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 16 }}>
+        <div id="notices" className="ph-card" style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Published Recruitment Notifications</h3>
+          {recruitments.length === 0 ? (
+            <p style={{ color: '#64748b', fontSize: 13 }}>Start backend services to view live published notices.</p>
+          ) : (
             recruitments.map((r) => (
               <div key={r.id} style={{ padding: '10px 0', borderBottom: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -376,11 +458,12 @@ function PublicPortal() {
           )}
         </div>
 
-        <div style={cardStyle}>
+        <div id="verify-qr" className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>Public Admit Card QR Verification</h3>
+          <p style={{ fontSize: 12, color: '#64748b', marginTop: 0 }}>Verify authenticity of any issued admit card QR token; revoked or superseded cards are rejected.</p>
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
             <input value={qrToken} onChange={(e) => setQrToken(e.target.value)} placeholder="Enter QR Token (e.g. QR-...)" style={inputStyle} />
-            <button onClick={verifyQr} style={btnPrimary}>Verify</button>
+            <button onClick={verifyQr} className="ph-btn" style={btnPrimary}>Verify</button>
           </div>
           {qrResult && (
             <div style={{ padding: 12, borderRadius: 6, background: qrResult.valid ? '#dcfce7' : '#fee2e2', fontSize: 13 }}>
@@ -394,8 +477,8 @@ function PublicPortal() {
           )}
         </div>
 
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>Helpdesk & Accessibility Info</h3>
+        <div className="ph-card" style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Helpdesk & Accessibility</h3>
           {kb.map((a) => (
             <div key={a.id} style={{ marginBottom: 10 }}>
               <strong style={{ fontSize: 13 }}>{a.title}</strong>
@@ -410,13 +493,12 @@ function PublicPortal() {
 
 function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: ToastItem['kind'], text: string) => void }) {
   const [busy, setBusy] = useState(false);
-  const [application, setApplication] = useState<{ id: string; status: string; requiresGroundFloor: boolean; requiresScribe: boolean } | null>(null);
+  const [application, setApplication] = useState<{ id: string; status: string } | null>(null);
   const [payment, setPayment] = useState<{ id: string; gatewayRef: string; status: string; amountPaise: number } | null>(null);
-  const [admitCard, setAdmitCard] = useState<{ status: string; currentVersion: number; qrToken?: string; centreId?: string; shiftNumber?: number } | null>(null);
-  const [resultData, setResultData] = useState<{ result: { rank: number; rawScore: number; normalisedScore: number; isSelected: boolean; wrongCount: number }; revisionHistory: Array<{ revisionNumber: number; reason: string; normalisedScore: number }> } | null>(null);
+  const [admitCard, setAdmitCard] = useState<{ status: string; currentVersion: number; qrToken?: string } | null>(null);
+  const [resultData, setResultData] = useState<{ result: { rank: number; rawScore: number; normalisedScore: number; isSelected: boolean; wrongCount: number } } | null>(null);
   const [objection, setObjection] = useState<{ id: string; questionNo: number; shiftNumber: number; claimedOption: string; rationale: string; status: string; refundTriggered: boolean } | null>(null);
-  const [tickets, setTickets] = useState<Array<{ id: string; subject: string; status: string; priority: string }>>([]);
-  const [banner, setBanner] = useState<string>('');
+  const [tickets, setTickets] = useState<Array<{ id: string; subject: string; status: string }>>([]);
 
   const [groundFloor, setGroundFloor] = useState(false);
   const [scribe, setScribe] = useState(false);
@@ -436,63 +518,72 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
         body: JSON.stringify({ pref1DistrictId: 'DIST-1', pref2DistrictId: 'DIST-2', pref3DistrictId: 'DIST-3', requiresGroundFloor: groundFloor, requiresScribe: scribe, feeWaiverEligible: waiver }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        notify('error', data.error ?? 'Application submission failed');
-        return setBanner(data.error ?? 'Application submission failed');
-      }
+      if (!res.ok) return notify('error', data.error ?? 'Could not submit application.');
       setApplication(data);
       notify('success', `Application ${data.id.slice(0, 8)} created (${data.status})`);
-      setBanner(`Application ${data.id.slice(0, 8)} created (${data.status}).`);
     } finally {
       setBusy(false);
     }
   }
 
   async function initiatePayment() {
-    if (!application) return setBanner('Submit an application first.');
-    const res = await fetch(`${API.PAY}/payments/initiate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-      body: JSON.stringify({ applicationId: application.id, purpose: 'EXAM_FEE', idempotencyKey: `ui-${application.id}` }),
-    });
-    const data = await res.json();
-    if (!res.ok) return setBanner(data.error ?? 'Payment initiation failed');
-    setPayment(data.payment);
-    setBanner(`Payment initiated: ₹${data.payment.amountPaise / 100}`);
+    if (!application) return notify('info', 'Please submit an application first.');
+    setBusy(true);
+    try {
+      const res = await fetch(`${API.PAY}/payments/initiate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify({ applicationId: application.id, purpose: 'EXAM_FEE', idempotencyKey: `ui-${application.id}` }),
+      });
+      const data = await res.json();
+      if (!res.ok) return notify('error', data.error ?? 'Payment initiation failed.');
+      setPayment(data.payment);
+      notify('info', `Payment order created: ₹${data.payment.amountPaise / 100}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function simulatePaymentSuccess() {
     if (!payment) return;
-    const res = await fetch(`${API.PAY}/payments/callback`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ eventKey: `ui-cb-${payment.gatewayRef}`, gatewayRef: payment.gatewayRef, status: 'SUCCESS' }),
-    });
-    const data = await res.json();
-    if (data.payment) setPayment(data.payment);
-    setBanner('Payment confirmed by gateway callback.');
+    setBusy(true);
+    try {
+      const res = await fetch(`${API.PAY}/payments/callback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventKey: `ui-cb-${payment.gatewayRef}`, gatewayRef: payment.gatewayRef, status: 'SUCCESS' }),
+      });
+      const data = await res.json();
+      if (data.payment) setPayment(data.payment);
+      notify('success', 'Payment settled successfully.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function checkAdmitCard() {
     const res = await fetch(`${API.ADMIT}/admit-cards/status/${auth.user.id}`, { headers: { Authorization: `Bearer ${auth.token}` } });
-    setAdmitCard(await res.json());
+    const data = await res.json();
+    setAdmitCard(data);
+    notify('info', `Admit card status: ${data.status}`);
   }
 
   async function downloadPdf() {
     const res = await fetch(`${API.ADMIT}/admit-cards/download/${auth.user.id}`, { headers: { Authorization: `Bearer ${auth.token}` } });
-    if (!res.ok) return setBanner((await res.json()).error ?? 'Admit card not ready');
+    if (!res.ok) return notify('error', (await res.json()).error ?? 'Admit card is not ready yet.');
     window.open(URL.createObjectURL(await res.blob()), '_blank');
   }
 
   async function loadResult() {
     const res = await fetch(`${API.RESULT}/results/candidate/${auth.user.id}`, { headers: { Authorization: `Bearer ${auth.token}` } });
     const data = await res.json();
-    if (!res.ok) return setBanner(data.error ?? 'Result unavailable');
+    if (!res.ok) return notify('error', data.error ?? 'Result not published yet.');
     setResultData(data);
+    notify('success', `Loaded Rank #${data.result.rank}`);
   }
 
   async function submitObjection() {
-    if (!window.confirm(`Submit objection for Question ${objQ} (Shift 1)?`)) return;
+    if (!window.confirm(`Submit answer key objection for Question ${objQ} (Shift 1)?`)) return;
     setBusy(true);
     try {
       const res = await fetch(`${API.OBJ}/objections`, {
@@ -501,36 +592,53 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
         body: JSON.stringify({ shiftNumber: 1, questionNo: objQ, claimedOption: objOpt, rationale: objReason || 'Textbook reference', paymentId: 'demo-obj-pay' }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        notify('error', data.error ?? 'Objection failed');
-        return setBanner(data.error ?? 'Objection failed');
-      }
+      if (!res.ok) return notify('error', data.error ?? 'Objection submission failed.');
       setObjection(data);
-      notify('success', `Objection filed for Q${objQ}`);
+      notify('success', `Objection filed for Question ${objQ}`);
     } finally {
       setBusy(false);
     }
   }
 
   async function createTicket() {
-    const res = await fetch(`${API.SUPPORT}/support/tickets`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-      body: JSON.stringify({ category: 'GENERAL', priority: 'MEDIUM', subject: ticketSubject, message: ticketMsg }),
-    });
-    const data = await res.json();
-    if (!res.ok) return setBanner(data.error ?? 'Ticket creation failed');
-    setTickets((prev) => [data, ...prev]);
-    setTicketSubject('');
-    setTicketMsg('');
+    if (ticketSubject.trim().length < 4 || ticketMsg.trim().length < 4) {
+      return notify('error', 'Please enter a subject and message (at least 4 characters each).');
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(`${API.SUPPORT}/support/tickets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify({ category: 'GENERAL', priority: 'MEDIUM', subject: ticketSubject.trim(), message: ticketMsg.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) return notify('error', data.error ?? 'Could not create ticket.');
+      setTickets((prev) => [data, ...prev]);
+      setTicketSubject('');
+      setTicketMsg('');
+      notify('success', 'Support ticket created.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      {banner && <div style={{ padding: 12, background: '#dbeafe', color: '#1e3a8a', borderRadius: 8, fontSize: 13, fontWeight: 500 }}>{banner}</div>}
+    <div style={{ display: 'grid', gap: 18 }}>
+      <section className="ph-card" style={{ ...cardStyle, background: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Welcome, {auth.user.fullName}</h2>
+          <div style={{ fontSize: 13, color: '#475569' }}>{auth.user.email} · <StatusBadge label={auth.user.role} /></div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <StatusBadge label={`App: ${application?.status ?? 'Not Started'}`} tone={application?.status === 'SUBMITTED' ? 'green' : 'amber'} />
+          <StatusBadge label={`Fee: ${payment?.status ?? 'Unpaid'}`} tone={payment?.status === 'SUCCESS' ? 'green' : 'amber'} />
+          <StatusBadge label={`Card: ${admitCard?.status ?? 'Check Status'}`} tone={admitCard?.status === 'READY' ? 'green' : 'blue'} />
+          {resultData && <StatusBadge label={`Rank #${resultData.result.rank}`} tone="green" />}
+        </div>
+      </section>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 16 }}>
-        <div style={cardStyle}>
+        <div className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>1. Application & Accessibility</h3>
           <label style={{ display: 'block', fontSize: 13 }}><input type="checkbox" checked={groundFloor} onChange={(e) => setGroundFloor(e.target.checked)} /> Require Ground-Floor Seat</label>
           <label style={{ display: 'block', fontSize: 13 }}><input type="checkbox" checked={scribe} onChange={(e) => setScribe(e.target.checked)} /> Require Scribe</label>
@@ -546,26 +654,28 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
           )}
         </div>
 
-        <div style={cardStyle}>
+        <div className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>2. Exam Fee Payment</h3>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button style={btnPrimary} onClick={initiatePayment}>Initiate Exam Fee</button>
-            {payment && payment.status === 'INITIATED' && <button style={btnSecondary} onClick={simulatePaymentSuccess}>Simulate Gateway Success</button>}
+            <button className="ph-btn" style={btnPrimary} disabled={busy} onClick={initiatePayment}>Initiate Exam Fee</button>
+            {payment && payment.status === 'INITIATED' && <button className="ph-btn" style={btnSecondary} disabled={busy} onClick={simulatePaymentSuccess}>Simulate Gateway Success</button>}
           </div>
-          {payment && (
+          {payment ? (
             <div style={{ marginTop: 12, padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13 }}>
               <StatusBadge label={payment.status} tone={payment.status === 'SUCCESS' ? 'green' : 'amber'} />
               <div style={{ marginTop: 6 }}>Amount: <strong>₹{payment.amountPaise / 100}</strong> · Ref: <code>{payment.gatewayRef}</code></div>
             </div>
+          ) : (
+            <p style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>Submit your application first, then initiate the ₹500 exam fee.</p>
           )}
         </div>
 
-        <div style={cardStyle}>
+        <div className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>3. Admit Card & Result</h3>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-            <button style={btnSecondary} onClick={checkAdmitCard}>Card Status</button>
-            <button style={btnSecondary} onClick={downloadPdf}>Download PDF</button>
-            <button style={btnPrimary} onClick={loadResult}>View My Result</button>
+            <button className="ph-btn" style={btnSecondary} onClick={checkAdmitCard}>Card Status</button>
+            <button className="ph-btn" style={btnSecondary} onClick={downloadPdf}>Download PDF</button>
+            <button className="ph-btn" style={btnPrimary} onClick={loadResult}>View My Result</button>
           </div>
           {admitCard && (
             <div style={{ padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13, marginBottom: 8 }}>
@@ -584,7 +694,7 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
           )}
         </div>
 
-        <div style={cardStyle}>
+        <div className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>4. Answer Key Objection</h3>
           <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
             <input type="number" min={1} max={150} value={objQ} onChange={(e) => setObjQ(Number(e.target.value))} placeholder="Q#" style={inputStyle} />
@@ -609,24 +719,28 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
           )}
         </div>
 
-        <div style={cardStyle}>
+        <div className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>5. Support Grievance</h3>
-          <input value={ticketSubject} onChange={(e) => setTicketSubject(e.target.value)} placeholder="Subject" style={{ ...inputStyle, marginBottom: 8 }} />
-          <textarea value={ticketMsg} onChange={(e) => setTicketMsg(e.target.value)} placeholder="Describe your issue" style={{ ...inputStyle, marginBottom: 8 }} />
-          <button style={btnPrimary} onClick={createTicket}>Create Ticket</button>
-          {tickets.map((t) => (
-            <div key={t.id} style={{ marginTop: 8, padding: 8, background: '#f8fafc', borderRadius: 6, fontSize: 12, display: 'flex', justifyContent: 'space-between' }}>
-              <span>{t.subject}</span>
-              <StatusBadge label={t.status} tone="blue" />
-            </div>
-          ))}
+          <input value={ticketSubject} onChange={(e) => setTicketSubject(e.target.value)} placeholder="Subject (min 4 chars)" style={{ ...inputStyle, marginBottom: 8 }} />
+          <textarea value={ticketMsg} onChange={(e) => setTicketMsg(e.target.value)} placeholder="Describe your issue (min 4 chars)" style={{ ...inputStyle, marginBottom: 8 }} />
+          <button className="ph-btn" style={btnPrimary} disabled={busy} onClick={createTicket}>Create Ticket</button>
+          {tickets.length === 0 ? (
+            <p style={{ fontSize: 12, color: '#64748b', marginTop: 10 }}>No support tickets submitted in this session.</p>
+          ) : (
+            tickets.map((t) => (
+              <div key={t.id} style={{ marginTop: 8, padding: 8, background: '#f8fafc', borderRadius: 6, fontSize: 12, display: 'flex', justifyContent: 'space-between' }}>
+                <span>{t.subject}</span>
+                <StatusBadge label={t.status} tone="blue" />
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function AdminControlCentre({ auth }: { auth: AuthState }) {
+function AdminControlCentre({ auth, notify }: { auth: AuthState; notify: (kind: ToastItem['kind'], text: string) => void }) {
   const [metrics, setMetrics] = useState<Record<string, unknown> | null>(null);
   const [configs, setConfigs] = useState<Array<{ key: string; value: unknown; currentVersion: number }>>([]);
   const [aiQuestion, setAiQuestion] = useState('How many applications are waiting for payment confirmation?');
@@ -636,6 +750,7 @@ function AdminControlCentre({ auth }: { auth: AuthState }) {
 
   async function refreshDashboard() {
     setMetrics(await (await fetch(`${API.NOTIF}/ops/dashboard`)).json());
+    notify('info', 'Live operational metrics refreshed.');
   }
 
   async function loadConfigs() {
@@ -658,24 +773,30 @@ function AdminControlCentre({ auth }: { auth: AuthState }) {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
       body: JSON.stringify({ prompt: aiPrompt }),
     })).json();
-    if (data.id) setProposal(data);
+    if (data.id) {
+      setProposal(data);
+      notify('info', `Proposal created for ${data.configKey}`);
+    }
   }
 
   async function confirmAiProposal() {
-    if (!proposal) return;
+    if (!proposal || !window.confirm(`Confirm AI proposal for ${proposal.configKey}?`)) return;
     const data = await (await fetch(`${API.AI}/ai/proposals/${proposal.id}/confirm`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${auth.token}` },
     })).json();
-    if (data.proposal) setProposal(data.proposal);
+    if (data.proposal) {
+      setProposal(data.proposal);
+      notify('success', 'Proposal confirmed.');
+    }
   }
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <div style={cardStyle}>
+      <div className="ph-card" style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 style={{ margin: 0 }}>Board Administration — Live Metrics</h3>
-          <button style={btnPrimary} onClick={refreshDashboard}>Refresh Live Metrics</button>
+          <button className="ph-btn" style={btnPrimary} onClick={refreshDashboard}>Refresh Live Metrics</button>
         </div>
         {metrics && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginTop: 12 }}>
@@ -690,10 +811,10 @@ function AdminControlCentre({ auth }: { auth: AuthState }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-        <div style={cardStyle}>
+        <div className="ph-card" style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <h3 style={{ margin: 0 }}>Central Configuration Engine</h3>
-            <button style={btnSecondary} onClick={loadConfigs}>Load Configs</button>
+            <button className="ph-btn" style={btnSecondary} onClick={loadConfigs}>Load Configs</button>
           </div>
           {configs.map((c) => (
             <div key={c.key} style={{ padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13, display: 'flex', justifyContent: 'space-between' }}>
@@ -703,23 +824,23 @@ function AdminControlCentre({ auth }: { auth: AuthState }) {
           ))}
         </div>
 
-        <div style={cardStyle}>
+        <div className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>AI Admin Copilot <StatusBadge label="Mock AI Provider" tone="amber" /></h3>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
             <input value={aiQuestion} onChange={(e) => setAiQuestion(e.target.value)} style={inputStyle} />
-            <button style={btnPrimary} onClick={askAi}>Ask</button>
+            <button className="ph-btn" style={btnPrimary} onClick={askAi}>Ask</button>
           </div>
           {aiAnswer && <div style={{ padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13, marginBottom: 10 }}>{aiAnswer}</div>}
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
             <input value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} style={inputStyle} />
-            <button style={btnSecondary} onClick={proposeConfigWithAi}>Propose</button>
+            <button className="ph-btn" style={btnSecondary} onClick={proposeConfigWithAi}>Propose</button>
           </div>
           {proposal && (
             <div style={{ padding: 10, background: '#fef3c7', borderRadius: 6, fontSize: 13 }}>
               <div><strong>{proposal.configKey}</strong> → <code>{JSON.stringify(proposal.proposedValue)}</code></div>
               <div style={{ fontSize: 12, margin: '4px 0 8px' }}>{proposal.impactSummary}</div>
               {proposal.status === 'PENDING_CONFIRMATION' ? (
-                <button style={btnPrimary} onClick={confirmAiProposal}>Human Confirm Proposal</button>
+                <button className="ph-btn" style={btnPrimary} onClick={confirmAiProposal}>Human Confirm Proposal</button>
               ) : (
                 <StatusBadge label={proposal.status} tone="green" />
               )}
@@ -738,9 +859,9 @@ function CentrePortal({ auth }: { auth: AuthState }) {
     setCentres(data.centres ?? []);
   }
   return (
-    <div style={cardStyle}>
+    <div className="ph-card" style={cardStyle}>
       <h3 style={{ marginTop: 0 }}>Examination Centre Portal</h3>
-      <button style={btnPrimary} onClick={loadCentres}>Load Assigned Centres</button>
+      <button className="ph-btn" style={btnPrimary} onClick={loadCentres}>Load Assigned Centres</button>
       <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
         {centres.map((c) => (
           <div key={c.id} style={{ padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13, display: 'flex', justifyContent: 'space-between' }}>
@@ -760,9 +881,9 @@ function EvaluatorPortal({ auth }: { auth: AuthState }) {
     setSheets(data.sheets ?? []);
   }
   return (
-    <div style={cardStyle}>
+    <div className="ph-card" style={cardStyle}>
       <h3 style={{ marginTop: 0 }}>Evaluator Portal — Manual Sheet Review</h3>
-      <button style={btnPrimary} onClick={loadQueue}>Load Manual Review Queue</button>
+      <button className="ph-btn" style={btnPrimary} onClick={loadQueue}>Load Manual Review Queue</button>
       {sheets.length === 0 ? <p style={{ color: '#64748b', fontSize: 13 }}>No unreadable sheets currently awaiting manual review.</p> : (
         sheets.map((s) => <div key={s.id} style={{ padding: 8, borderBottom: '1px solid #e2e8f0', fontSize: 13 }}>{s.candidateId} · Shift {s.shiftNumber} · <StatusBadge label={s.status} tone="amber" /></div>)
       )}
@@ -777,9 +898,9 @@ function SupportPortal({ auth }: { auth: AuthState }) {
     setTickets(data.tickets ?? []);
   }
   return (
-    <div style={cardStyle}>
+    <div className="ph-card" style={cardStyle}>
       <h3 style={{ marginTop: 0 }}>Support Operations Portal</h3>
-      <button style={btnPrimary} onClick={loadTickets}>Load Support Tickets</button>
+      <button className="ph-btn" style={btnPrimary} onClick={loadTickets}>Load Support Tickets</button>
       {tickets.length === 0 ? <p style={{ color: '#64748b', fontSize: 13 }}>No open support tickets.</p> : (
         tickets.map((t) => (
           <div key={t.id} style={{ padding: 10, borderBottom: '1px solid #e2e8f0', fontSize: 13, display: 'flex', justifyContent: 'space-between' }}>
@@ -799,9 +920,9 @@ function DepartmentPortal({ auth }: { auth: AuthState }) {
     setDeliveries(data.deliveries ?? []);
   }
   return (
-    <div style={cardStyle}>
+    <div className="ph-card" style={cardStyle}>
       <h3 style={{ marginTop: 0 }}>Department Portal</h3>
-      <button style={btnPrimary} onClick={loadDeliveries}>Load Department Deliveries</button>
+      <button className="ph-btn" style={btnPrimary} onClick={loadDeliveries}>Load Department Deliveries</button>
       {deliveries.length === 0 ? <p style={{ color: '#64748b', fontSize: 13 }}>No department deliveries recorded yet.</p> : (
         deliveries.map((d) => <div key={d.id} style={{ padding: 8, borderBottom: '1px solid #e2e8f0', fontSize: 13 }}>{d.departmentCode} · Rev {d.revisionNumber} · <StatusBadge label={d.status} tone="green" /></div>)
       )}
@@ -815,14 +936,10 @@ function FinancePortal({ auth }: { auth: AuthState }) {
     setData(await (await fetch(`${API.PAY}/payments`, { headers: { Authorization: `Bearer ${auth.token}` } })).json());
   }
   return (
-    <div style={cardStyle}>
+    <div className="ph-card" style={cardStyle}>
       <h3 style={{ marginTop: 0 }}>Finance & Audit Portal</h3>
-      <button style={btnPrimary} onClick={loadPayments}>Load Payments & Refunds</button>
-      {data && (
-        <div style={{ marginTop: 12, fontSize: 13 }}>
-          <strong>Payments: {data.payments.length}</strong> · <strong>Refunds: {data.refunds.length}</strong>
-        </div>
-      )}
+      <button className="ph-btn" style={btnPrimary} onClick={loadPayments}>Load Payments & Refunds</button>
+      {data && <div style={{ marginTop: 12, fontSize: 13 }}><strong>Payments: {data.payments.length}</strong> · <strong>Refunds: {data.refunds.length}</strong></div>}
     </div>
   );
 }
@@ -834,15 +951,11 @@ function GovernancePortal({ auth }: { auth: AuthState }) {
     setLogs(data.logs ?? []);
   }
   return (
-    <div style={cardStyle}>
+    <div className="ph-card" style={cardStyle}>
       <h3 style={{ marginTop: 0 }}>Governance & Approval Portal</h3>
-      <button style={btnPrimary} onClick={loadAudit}>Load Governance Audit Trail</button>
+      <button className="ph-btn" style={btnPrimary} onClick={loadAudit}>Load Governance Audit Trail</button>
       {logs.length === 0 ? <p style={{ color: '#64748b', fontSize: 13 }}>No audit events recorded yet.</p> : (
-        logs.map((l) => (
-          <div key={l.id} style={{ padding: 8, borderBottom: '1px solid #e2e8f0', fontSize: 12 }}>
-            <StatusBadge label={l.action} tone="blue" /> · {l.actorRole} · {l.resourceType}
-          </div>
-        ))
+        logs.map((l) => <div key={l.id} style={{ padding: 8, borderBottom: '1px solid #e2e8f0', fontSize: 12 }}><StatusBadge label={l.action} tone="blue" /> · {l.actorRole} · {l.resourceType}</div>)
       )}
     </div>
   );
