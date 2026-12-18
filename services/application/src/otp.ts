@@ -39,15 +39,29 @@ export interface OtpRecord {
 
 export class OtpService {
   private records = new Map<string, OtpRecord>();
+  private rateBuckets = new Map<string, { count: number; resetAtMs: number }>();
   private readonly maxAttempts = 5;
   private readonly ttlMs = 5 * 60 * 1000;
   private readonly cooldownMs = 30 * 1000;
+  private readonly otpSecret = process.env.OTP_SECRET ?? process.env.JWT_SECRET ?? 'parikshahub-dev-otp-secret';
   lastIssuedForTestOnly: string | null = null; // Never exposed in HTTP responses or logs
 
   constructor(public transport: EmailTransport = new DevMockEmailTransport()) {}
 
   private hashOtp(email: string, otp: string): string {
-    return crypto.createHash('sha256').update(`${email.toLowerCase()}:${otp}`).digest('hex');
+    return crypto.createHmac('sha256', this.otpSecret).update(`${email.toLowerCase()}:${otp}`).digest('hex');
+  }
+
+  checkRateLimit(key: string, maxPerWindow = 10, windowMs = 15 * 60 * 1000): boolean {
+    const now = globalClock.timestampMs();
+    const bucket = this.rateBuckets.get(key);
+    if (!bucket || now > bucket.resetAtMs) {
+      this.rateBuckets.set(key, { count: 1, resetAtMs: now + windowMs });
+      return true;
+    }
+    if (bucket.count >= maxPerWindow) return false;
+    bucket.count += 1;
+    return true;
   }
 
   async requestOtp(rawEmail: string): Promise<{ sent: boolean; cooldownRemainingSec?: number }> {
@@ -101,6 +115,7 @@ export class OtpService {
 
   reset(): void {
     this.records.clear();
+    this.rateBuckets.clear();
     this.lastIssuedForTestOnly = null;
   }
 }

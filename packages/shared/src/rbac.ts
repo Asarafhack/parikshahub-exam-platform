@@ -106,6 +106,11 @@ export class RbacAndAuditStore {
         permissions: ['support:read', 'support:reply'],
       },
       {
+        name: 'HELPDESK_OPERATOR',
+        isSystem: true,
+        permissions: ['support:read', 'support:reply'],
+      },
+      {
         name: 'CANDIDATE',
         isSystem: true,
         permissions: ['support:read', 'support:reply'],

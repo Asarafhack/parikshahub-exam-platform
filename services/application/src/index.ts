@@ -17,6 +17,7 @@ import {
   requireAuth,
   requireRole,
   revokeAccessToken,
+  revokeAllUserSessions,
   signAccessToken,
   signRefreshToken,
   validateBody,
@@ -214,6 +215,11 @@ export function createApplicationApp(
       return;
     }
     const email = parsed.data.email.trim().toLowerCase();
+    const clientIp = req.ip ?? 'unknown';
+    if (!globalOtpService.checkRateLimit(`ip:${clientIp}`, 20) || !globalOtpService.checkRateLimit(`email:${email}`, 5)) {
+      res.status(429).json({ error: 'Too many OTP requests; please try again later' });
+      return;
+    }
     const user = repo.candidatesByEmail.get(email);
     if (user) {
       await globalOtpService.requestOtp(email);
@@ -250,6 +256,36 @@ export function createApplicationApp(
     const token = req.headers.authorization?.slice(7);
     if (token) revokeAccessToken(token);
     res.json({ loggedOut: true });
+  });
+
+  app.post('/auth/logout-all', requireAuth, (req: AuthenticatedRequest, res) => {
+    revokeAllUserSessions(req.user!.sub);
+    res.json({ loggedOutAllSessions: true });
+  });
+
+  app.put('/candidates/:id/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+    const targetId = String(req.params.id);
+    if (req.user!.role === 'CANDIDATE' && req.user!.sub !== targetId) {
+      res.status(403).json({ error: 'Forbidden: cannot edit another candidate profile' });
+      return;
+    }
+    const candidate = repo.candidates.get(targetId);
+    if (!candidate) {
+      res.status(404).json({ error: 'Candidate not found' });
+      return;
+    }
+    const parsed = z.object({
+      fullName: z.string().min(2).optional(),
+      phone: z.string().min(10).max(15).optional(),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid profile update payload' });
+      return;
+    }
+    if (parsed.data.fullName) candidate.fullName = parsed.data.fullName;
+    if (parsed.data.phone) candidate.phone = parsed.data.phone;
+    const { passwordHash: _omit, ...safe } = candidate;
+    res.json(safe);
   });
 
   // Invariant 10: Object-level authorization ensures candidates only see their own profile

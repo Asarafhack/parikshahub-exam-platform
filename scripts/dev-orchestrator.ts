@@ -30,6 +30,8 @@ export function seedDemoData(): void {
     { id: 'user-candidate', email: 'candidate@parikshahub.gov.in', role: 'CANDIDATE' as const, name: 'Aarav Sharma' },
     { id: 'user-admin', email: 'admin@parikshahub.gov.in', role: 'ADMIN' as const, name: 'System Admin' },
     { id: 'user-controller', email: 'controller@parikshahub.gov.in', role: 'EXAM_CONTROLLER' as const, name: 'Controller of Exams' },
+    { id: 'user-centre', email: 'centre@parikshahub.gov.in', role: 'CENTRE_OPERATOR' as const, name: 'Centre Operator' },
+    { id: 'user-evaluator', email: 'evaluator@parikshahub.gov.in', role: 'EVALUATOR' as const, name: 'Lead Evaluator' },
     { id: 'user-finance', email: 'finance@parikshahub.gov.in', role: 'FINANCE_OFFICER' as const, name: 'Finance Officer' },
     { id: 'user-expert', email: 'expert@parikshahub.gov.in', role: 'SUBJECT_EXPERT' as const, name: 'Subject Expert' },
     { id: 'user-scanner', email: 'scanner@parikshahub.gov.in', role: 'SCANNING_OPERATOR' as const, name: 'Scanning Operator' },

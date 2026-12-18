@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import jwt from 'jsonwebtoken';
 import type { Request, Response, NextFunction } from 'express';
 
@@ -18,9 +20,61 @@ export type UserRole =
   | 'RECRUITING_DEPARTMENT';
 
 export const revokedTokens = new Set<string>();
+const revokedBeforeByUser = new Map<string, number>();
+const REVOCATION_FILE = path.resolve(process.cwd(), 'data', 'revoked-sessions.json');
+
+function loadRevocations(): void {
+  try {
+    if (fs.existsSync(REVOCATION_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(REVOCATION_FILE, 'utf-8')) as {
+        tokens?: string[];
+        revokedBefore?: Record<string, number>;
+      };
+      for (const t of parsed.tokens ?? []) revokedTokens.add(t);
+      for (const [uid, ts] of Object.entries(parsed.revokedBefore ?? {})) {
+        revokedBeforeByUser.set(uid, ts);
+      }
+    }
+  } catch {
+    // Ignore corrupt cache on startup
+  }
+}
+
+function persistRevocations(): void {
+  if (process.env.NODE_ENV === 'test' || process.env.VITEST) return;
+  try {
+    fs.mkdirSync(path.dirname(REVOCATION_FILE), { recursive: true });
+    fs.writeFileSync(
+      REVOCATION_FILE,
+      JSON.stringify({
+        tokens: [...revokedTokens],
+        revokedBefore: Object.fromEntries(revokedBeforeByUser.entries()),
+      })
+    );
+  } catch {
+    // Best-effort persistence
+  }
+}
+
+loadRevocations();
+
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
 
 export function revokeAccessToken(token: string): void {
-  revokedTokens.add(token);
+  revokedTokens.add(hashToken(token));
+  persistRevocations();
+}
+
+export function revokeAllUserSessions(userId: string): void {
+  revokedBeforeByUser.set(userId, Math.floor(Date.now() / 1000) + 1);
+  persistRevocations();
+}
+
+export function clearRevocationsForTest(): void {
+  revokedTokens.clear();
+  revokedBeforeByUser.clear();
 }
 
 export interface AuthClaims {
@@ -76,12 +130,18 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
     return;
   }
   const token = header.slice(7);
-  if (revokedTokens.has(token)) {
+  if (revokedTokens.has(hashToken(token))) {
     res.status(401).json({ error: 'Session has been revoked' });
     return;
   }
   try {
-    req.user = verifyAccessToken(token);
+    const claims = verifyAccessToken(token) as AuthClaims & { iat?: number };
+    const cutoff = revokedBeforeByUser.get(claims.sub);
+    if (cutoff && (claims.iat ?? 0) < cutoff) {
+      res.status(401).json({ error: 'All sessions revoked; please sign in again' });
+      return;
+    }
+    req.user = claims;
     next();
   } catch {
     res.status(401).json({ error: 'Invalid or expired token' });

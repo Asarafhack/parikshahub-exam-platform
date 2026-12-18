@@ -1,17 +1,18 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
-import { globalClock, revokedTokens, signAccessToken } from '@parikshahub/shared';
+import { clearRevocationsForTest, globalClock, signAccessToken } from '@parikshahub/shared';
 import { createApplicationApp } from '../../services/application/src/index.js';
 import { globalOtpService } from '../../services/application/src/otp.js';
 import { createConfigurationApp } from '../../services/configuration/src/index.js';
 import { createResultApp } from '../../services/results/src/index.js';
+import { createSupportApp } from '../../services/support/src/index.js';
 import { resetSystem } from '../../scripts/system-harness.js';
 
 describe('Email OTP, Session Revocation & Least-Privilege Portal RBAC', () => {
   beforeEach(() => {
     resetSystem();
     globalOtpService.reset();
-    revokedTokens.clear();
+    clearRevocationsForTest();
   });
 
   it('supports single-use Email OTP login without exposing OTP in API response and enforces expiry/replay', async () => {
@@ -73,5 +74,37 @@ describe('Email OTP, Session Revocation & Least-Privilege Portal RBAC', () => {
       expect((await request(resApp).post('/results/publish').set('Authorization', `Bearer ${tok}`).send({ reason: 'x', scheduledPublishAt: new Date().toISOString(), allSheetsScoredWithFinalKey: true, candidates: [] })).status).toBe(403);
       expect((await request(configApp).put('/config/financial.exam_fee_paise').set('Authorization', `Bearer ${tok}`).send({ value: 100, reason: 'x' })).status).toBe(403);
     }
+
+    // HELPDESK_OPERATOR can read support tickets (regression fix from browser audit)
+    const supportApp = createSupportApp();
+    const helpdesk = signAccessToken({ sub: 'hd-1', email: 'helpdesk@gov.in', role: 'HELPDESK_OPERATOR' });
+    expect((await request(supportApp).get('/support/tickets').set('Authorization', `Bearer ${helpdesk}`)).status).toBe(200);
+  });
+
+  it('supports logout-all session revocation, OTP rate limiting, and candidate profile updates', async () => {
+    const app = createApplicationApp();
+    const reg = await request(app).post('/auth/register').send({
+      email: 'all@test.com', phone: '9876543219', password: 'Password@123', fullName: 'All Sessions', dob: '1998-01-01',
+    });
+    const token = reg.body.accessToken as string;
+
+    const prof = await request(app)
+      .put(`/candidates/${reg.body.user.id}/profile`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ fullName: 'Updated Name' });
+    expect(prof.status).toBe(200);
+    expect(prof.body.fullName).toBe('Updated Name');
+
+    // Logout from all sessions revokes token
+    const outAll = await request(app).post('/auth/logout-all').set('Authorization', `Bearer ${token}`);
+    expect(outAll.status).toBe(200);
+    const afterAll = await request(app).get(`/candidates/${reg.body.user.id}`).set('Authorization', `Bearer ${token}`);
+    expect(afterAll.status).toBe(401);
+
+    // Rate limit blocks >5 OTP requests for same email
+    for (let i = 0; i < 5; i++) {
+      expect((await request(app).post('/auth/otp/request').send({ email: 'all@test.com' })).status).toBe(200);
+    }
+    expect((await request(app).post('/auth/otp/request').send({ email: 'all@test.com' })).status).toBe(429);
   });
 });
