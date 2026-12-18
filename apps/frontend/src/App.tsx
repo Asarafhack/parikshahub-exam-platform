@@ -139,8 +139,21 @@ function RoleGuard({
 }
 
 export default function App() {
-  const [auth, setAuth] = useState<AuthState | null>(null);
+  const [auth, setAuth] = useState<AuthState | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('parikshahub_auth');
+      return raw ? (JSON.parse(raw) as AuthState) : null;
+    } catch {
+      return null;
+    }
+  });
   const navigate = useNavigate();
+
+  function saveAuth(next: AuthState | null) {
+    setAuth(next);
+    if (next) sessionStorage.setItem('parikshahub_auth', JSON.stringify(next));
+    else sessionStorage.removeItem('parikshahub_auth');
+  }
 
   const visibleLinks = auth
     ? PORTAL_LINKS.filter((l) => l.roles.includes(auth.user.role))
@@ -153,7 +166,7 @@ export default function App() {
         headers: { Authorization: `Bearer ${auth.token}` },
       }).catch(() => {});
     }
-    setAuth(null);
+    saveAuth(null);
     navigate('/');
   }
 
@@ -185,7 +198,7 @@ export default function App() {
       <main style={{ maxWidth: 1180, width: '100%', margin: '0 auto', padding: 24, flex: 1, boxSizing: 'border-box' }}>
         <Routes>
           <Route path="/" element={<PublicPortal />} />
-          <Route path="/login" element={<LoginPage onSuccess={(a) => { setAuth(a); navigate(getDefaultPortalForRole(a.user.role)); }} />} />
+          <Route path="/login" element={<LoginPage onSuccess={(a) => { saveAuth(a); navigate(getDefaultPortalForRole(a.user.role)); }} />} />
           <Route path="/candidate" element={<RoleGuard auth={auth} allowedRoles={['CANDIDATE', 'ADMIN', 'SUPER_ADMIN']} portalName="Candidate Portal"><CandidatePortal auth={auth!} /></RoleGuard>} />
           <Route path="/admin" element={<RoleGuard auth={auth} allowedRoles={['ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER']} portalName="Board Administration Portal"><AdminControlCentre auth={auth!} /></RoleGuard>} />
           <Route path="/centre" element={<RoleGuard auth={auth} allowedRoles={['CENTRE_OPERATOR', 'EXAM_CONTROLLER', 'ADMIN', 'SUPER_ADMIN']} portalName="Examination Centre Portal"><CentrePortal auth={auth!} /></RoleGuard>} />
