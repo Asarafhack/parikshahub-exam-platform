@@ -61,6 +61,12 @@ const cardStyle: React.CSSProperties = {
   boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)',
 };
 
+interface ToastItem {
+  id: number;
+  kind: 'success' | 'error' | 'info';
+  text: string;
+}
+
 const btnPrimary: React.CSSProperties = {
   background: '#1e3a8a',
   color: '#ffffff',
@@ -147,7 +153,16 @@ export default function App() {
       return null;
     }
   });
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const navigate = useNavigate();
+
+  function notify(kind: ToastItem['kind'], text: string) {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev, { id, kind, text }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3600);
+  }
 
   function saveAuth(next: AuthState | null) {
     setAuth(next);
@@ -167,12 +182,13 @@ export default function App() {
       }).catch(() => {});
     }
     saveAuth(null);
+    notify('info', 'Signed out and session revoked.');
     navigate('/');
   }
 
   return (
     <div style={{ minHeight: '100vh', background: '#f1f5f9', color: '#0f172a', display: 'flex', flexDirection: 'column' }}>
-      <header style={{ background: '#0f172a', color: '#ffffff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <header className="ph-header" style={{ background: '#0f172a', color: '#ffffff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <Link to="/" style={{ textDecoration: 'none', color: '#ffffff' }}>
           <strong style={{ fontSize: 20, letterSpacing: 0.3 }}>ParikshaHub</strong>
           <div style={{ fontSize: 12, color: '#94a3b8' }}>Saptagiri State Recruitment Board</div>
@@ -195,11 +211,11 @@ export default function App() {
         </nav>
       </header>
 
-      <main style={{ maxWidth: 1180, width: '100%', margin: '0 auto', padding: 24, flex: 1, boxSizing: 'border-box' }}>
+      <main className="ph-main ph-page" style={{ maxWidth: 1180, width: '100%', margin: '0 auto', padding: 24, flex: 1, boxSizing: 'border-box' }}>
         <Routes>
           <Route path="/" element={<PublicPortal />} />
-          <Route path="/login" element={<LoginPage onSuccess={(a) => { saveAuth(a); navigate(getDefaultPortalForRole(a.user.role)); }} />} />
-          <Route path="/candidate" element={<RoleGuard auth={auth} allowedRoles={['CANDIDATE', 'ADMIN', 'SUPER_ADMIN']} portalName="Candidate Portal"><CandidatePortal auth={auth!} /></RoleGuard>} />
+          <Route path="/login" element={<LoginPage onSuccess={(a) => { saveAuth(a); notify('success', `Welcome, ${a.user.fullName}`); navigate(getDefaultPortalForRole(a.user.role)); }} />} />
+          <Route path="/candidate" element={<RoleGuard auth={auth} allowedRoles={['CANDIDATE', 'ADMIN', 'SUPER_ADMIN']} portalName="Candidate Portal"><CandidatePortal auth={auth!} notify={notify} /></RoleGuard>} />
           <Route path="/admin" element={<RoleGuard auth={auth} allowedRoles={['ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER']} portalName="Board Administration Portal"><AdminControlCentre auth={auth!} /></RoleGuard>} />
           <Route path="/centre" element={<RoleGuard auth={auth} allowedRoles={['CENTRE_OPERATOR', 'EXAM_CONTROLLER', 'ADMIN', 'SUPER_ADMIN']} portalName="Examination Centre Portal"><CentrePortal auth={auth!} /></RoleGuard>} />
           <Route path="/evaluator" element={<RoleGuard auth={auth} allowedRoles={['EVALUATOR', 'SUBJECT_EXPERT', 'SCANNING_OPERATOR', 'ADMIN', 'SUPER_ADMIN']} portalName="Evaluator Portal"><EvaluatorPortal auth={auth!} /></RoleGuard>} />
@@ -213,6 +229,15 @@ export default function App() {
       <footer style={{ textAlign: 'center', padding: 16, fontSize: 12, color: '#64748b', borderTop: '1px solid #e2e8f0', background: '#ffffff' }}>
         Saptagiri State Recruitment Board · ParikshaHub Distributed Examination Platform · <Link to="/login" style={{ color: '#1e3a8a' }}>Staff & Candidate Portal Sign In</Link>
       </footer>
+
+      <div className="ph-toast-container" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`ph-toast ph-toast-${t.kind}`}>
+            <span>{t.text}</span>
+            <button onClick={() => setToasts((p) => p.filter((x) => x.id !== t.id))} style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 700 }}>×</button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -383,7 +408,8 @@ function PublicPortal() {
   );
 }
 
-function CandidatePortal({ auth }: { auth: AuthState }) {
+function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: ToastItem['kind'], text: string) => void }) {
+  const [busy, setBusy] = useState(false);
   const [application, setApplication] = useState<{ id: string; status: string; requiresGroundFloor: boolean; requiresScribe: boolean } | null>(null);
   const [payment, setPayment] = useState<{ id: string; gatewayRef: string; status: string; amountPaise: number } | null>(null);
   const [admitCard, setAdmitCard] = useState<{ status: string; currentVersion: number; qrToken?: string; centreId?: string; shiftNumber?: number } | null>(null);
@@ -402,15 +428,24 @@ function CandidatePortal({ auth }: { auth: AuthState }) {
   const [ticketMsg, setTicketMsg] = useState('');
 
   async function submitApplication() {
-    const res = await fetch(`${API.APP}/applications`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-      body: JSON.stringify({ pref1DistrictId: 'DIST-1', pref2DistrictId: 'DIST-2', pref3DistrictId: 'DIST-3', requiresGroundFloor: groundFloor, requiresScribe: scribe, feeWaiverEligible: waiver }),
-    });
-    const data = await res.json();
-    if (!res.ok) return setBanner(data.error ?? 'Application submission failed');
-    setApplication(data);
-    setBanner(`Application ${data.id.slice(0, 8)} created (${data.status}).`);
+    setBusy(true);
+    try {
+      const res = await fetch(`${API.APP}/applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify({ pref1DistrictId: 'DIST-1', pref2DistrictId: 'DIST-2', pref3DistrictId: 'DIST-3', requiresGroundFloor: groundFloor, requiresScribe: scribe, feeWaiverEligible: waiver }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('error', data.error ?? 'Application submission failed');
+        return setBanner(data.error ?? 'Application submission failed');
+      }
+      setApplication(data);
+      notify('success', `Application ${data.id.slice(0, 8)} created (${data.status})`);
+      setBanner(`Application ${data.id.slice(0, 8)} created (${data.status}).`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function initiatePayment() {
@@ -457,14 +492,24 @@ function CandidatePortal({ auth }: { auth: AuthState }) {
   }
 
   async function submitObjection() {
-    const res = await fetch(`${API.OBJ}/objections`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-      body: JSON.stringify({ shiftNumber: 1, questionNo: objQ, claimedOption: objOpt, rationale: objReason || 'Textbook reference', paymentId: 'demo-obj-pay' }),
-    });
-    const data = await res.json();
-    if (!res.ok) return setBanner(data.error ?? 'Objection failed');
-    setObjection(data);
+    if (!window.confirm(`Submit objection for Question ${objQ} (Shift 1)?`)) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${API.OBJ}/objections`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify({ shiftNumber: 1, questionNo: objQ, claimedOption: objOpt, rationale: objReason || 'Textbook reference', paymentId: 'demo-obj-pay' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        notify('error', data.error ?? 'Objection failed');
+        return setBanner(data.error ?? 'Objection failed');
+      }
+      setObjection(data);
+      notify('success', `Objection filed for Q${objQ}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function createTicket() {
@@ -490,7 +535,9 @@ function CandidatePortal({ auth }: { auth: AuthState }) {
           <label style={{ display: 'block', fontSize: 13 }}><input type="checkbox" checked={groundFloor} onChange={(e) => setGroundFloor(e.target.checked)} /> Require Ground-Floor Seat</label>
           <label style={{ display: 'block', fontSize: 13 }}><input type="checkbox" checked={scribe} onChange={(e) => setScribe(e.target.checked)} /> Require Scribe</label>
           <label style={{ display: 'block', fontSize: 13, marginBottom: 12 }}><input type="checkbox" checked={waiver} onChange={(e) => setWaiver(e.target.checked)} /> Fee Waiver Eligible</label>
-          <button style={btnPrimary} onClick={submitApplication}>Submit Application</button>
+          <button className="ph-btn" style={btnPrimary} disabled={busy} onClick={submitApplication}>
+            {busy ? 'Working...' : 'Submit Application'}
+          </button>
           {application && (
             <div style={{ marginTop: 12, padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13 }}>
               <StatusBadge label={application.status} tone={application.status === 'SUBMITTED' ? 'green' : 'amber'} />
@@ -544,7 +591,9 @@ function CandidatePortal({ auth }: { auth: AuthState }) {
             <input value={objOpt} onChange={(e) => setObjOpt(e.target.value)} placeholder="Claimed Option" style={inputStyle} />
           </div>
           <input value={objReason} onChange={(e) => setObjReason(e.target.value)} placeholder="Rationale" style={{ ...inputStyle, marginBottom: 8 }} />
-          <button style={btnPrimary} onClick={submitObjection}>Submit Objection</button>
+          <button className="ph-btn" style={btnPrimary} disabled={busy} onClick={submitObjection}>
+            {busy ? 'Submitting...' : 'Submit Objection'}
+          </button>
           {objection && (
             <div style={{ marginTop: 12, padding: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, fontSize: 13 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
