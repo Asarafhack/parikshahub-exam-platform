@@ -81,6 +81,21 @@ export class RbacAndAuditStore {
         permissions: ['config:read', 'payments:view', 'payments:refund', 'ai:query', 'audit:read'],
       },
       {
+        name: 'CENTRE_OPERATOR',
+        isSystem: true,
+        permissions: ['config:read'],
+      },
+      {
+        name: 'EVALUATOR',
+        isSystem: true,
+        permissions: ['config:read'],
+      },
+      {
+        name: 'RECRUITING_DEPARTMENT',
+        isSystem: true,
+        permissions: ['config:read'],
+      },
+      {
         name: 'SUPPORT_MANAGER',
         isSystem: true,
         permissions: ['support:read', 'support:reply', 'support:manage', 'ai:query'],

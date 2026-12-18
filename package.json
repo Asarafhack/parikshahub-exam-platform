@@ -18,6 +18,7 @@
     "test:property": "vitest run tests/property",
     "scenario": "tsx scenarios/runner.ts",
     "seed": "tsx scripts/seed.ts",
+    "seed:scale": "tsx scripts/seed-scale.ts",
     "dev:all": "tsx scripts/dev-orchestrator.ts",
     "loadtest": "tsx load-tests/run-load-test.ts",
     "typecheck": "tsc --noEmit"

@@ -58,11 +58,45 @@ const inputStyle: React.CSSProperties = {
   boxSizing: 'border-box',
 };
 
+function RoleGuard({
+  auth,
+  allowedRoles,
+  portalName,
+  children,
+}: {
+  auth: AuthState | null;
+  allowedRoles: string[];
+  portalName: string;
+  children: React.ReactNode;
+}) {
+  if (!auth) {
+    return (
+      <div style={cardStyle}>
+        <h3 style={{ marginTop: 0, color: '#b91c1c' }}>401 — Authentication Required</h3>
+        <p>Please sign in above to access the <strong>{portalName}</strong>.</p>
+      </div>
+    );
+  }
+  if (!allowedRoles.includes(auth.user.role)) {
+    return (
+      <div style={cardStyle}>
+        <h3 style={{ marginTop: 0, color: '#b91c1c' }}>403 — Access Denied</h3>
+        <p>
+          Role <strong>{auth.user.role}</strong> is not authorized for the <strong>{portalName}</strong>.
+          Permitted roles: {allowedRoles.join(', ')}.
+        </p>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
 export default function App() {
   const [auth, setAuth] = useState<AuthState | null>(null);
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'otp'>('login');
   const [email, setEmail] = useState('candidate@parikshahub.gov.in');
   const [password, setPassword] = useState('Demo@1234');
+  const [otp, setOtp] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('9876543210');
   const [dob, setDob] = useState('1998-05-15');
@@ -73,6 +107,22 @@ export default function App() {
     e.preventDefault();
     setError('');
     try {
+      if (mode === 'otp') {
+        const res = await fetch(`${API.APP}/auth/otp/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, otp }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setAuth({ token: data.accessToken, user: data.user });
+          setOutput(`OTP Verified: Signed in as ${data.user.fullName} [${data.user.role}]`);
+        } else {
+          setError(data.error ?? 'OTP verification failed');
+        }
+        return;
+      }
+
       const endpoint = mode === 'login' ? `${API.APP}/auth/login` : `${API.APP}/auth/register`;
       const payload = mode === 'login' ? { email, password } : { email, password, fullName, phone, dob };
       const res = await fetch(endpoint, {
@@ -92,17 +142,44 @@ export default function App() {
     }
   }
 
+  async function requestEmailOtp() {
+    setError('');
+    const res = await fetch(`${API.APP}/auth/otp/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    setOutput(JSON.stringify(await res.json(), null, 2));
+  }
+
+  async function handleLogout() {
+    if (auth) {
+      await fetch(`${API.APP}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${auth.token}` },
+      }).catch(() => {});
+    }
+    setAuth(null);
+    setOutput('Signed out and session revoked.');
+  }
+
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc', color: '#0f172a' }}>
       <header style={{ background: '#0f172a', color: '#ffffff', padding: '14px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <strong style={{ fontSize: 20, letterSpacing: 0.3 }}>ParikshaHub</strong>
-          <div style={{ fontSize: 12, color: '#94a3b8' }}>Saptagiri State Recruitment Board — Distributed Examination Platform</div>
+          <div style={{ fontSize: 12, color: '#94a3b8' }}>Saptagiri State Recruitment Board — Multi-Portal Platform</div>
         </div>
-        <nav style={{ display: 'flex', gap: 18, fontSize: 14 }}>
-          <Link to="/" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Public Portal</Link>
-          <Link to="/candidate" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Candidate Portal</Link>
-          <Link to="/admin" style={{ color: '#93c5fd', textDecoration: 'none', fontWeight: 600 }}>Admin & AI Control Centre</Link>
+        <nav style={{ display: 'flex', gap: 14, fontSize: 13, flexWrap: 'wrap' }}>
+          <Link to="/" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Public</Link>
+          <Link to="/candidate" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Candidate</Link>
+          <Link to="/admin" style={{ color: '#93c5fd', textDecoration: 'none' }}>Board Admin</Link>
+          <Link to="/centre" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Centre</Link>
+          <Link to="/evaluator" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Evaluator</Link>
+          <Link to="/support" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Support</Link>
+          <Link to="/department" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Department</Link>
+          <Link to="/finance" style={{ color: '#e2e8f0', textDecoration: 'none' }}>Finance</Link>
+          <Link to="/governance" style={{ color: '#93c5fd', textDecoration: 'none' }}>Governance</Link>
         </nav>
       </header>
 
@@ -118,10 +195,20 @@ export default function App() {
                 </>
               )}
               <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" style={{ padding: 8, borderRadius: 6, border: '1px solid #cbd5e1', minWidth: 220 }} required />
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" style={{ padding: 8, borderRadius: 6, border: '1px solid #cbd5e1' }} required />
-              <button type="submit" style={btnPrimary}>{mode === 'login' ? 'Sign In' : 'Register'}</button>
-              <button type="button" style={btnSecondary} onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>
-                {mode === 'login' ? 'New Candidate? Register' : 'Back to Login'}
+              {mode === 'otp' ? (
+                <>
+                  <button type="button" style={btnSecondary} onClick={requestEmailOtp}>Send OTP</button>
+                  <input value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit OTP" style={{ padding: 8, borderRadius: 6, border: '1px solid #cbd5e1', width: 120 }} required />
+                </>
+              ) : (
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" style={{ padding: 8, borderRadius: 6, border: '1px solid #cbd5e1' }} required />
+              )}
+              <button type="submit" style={btnPrimary}>{mode === 'login' ? 'Sign In' : mode === 'otp' ? 'Verify OTP' : 'Register'}</button>
+              <button type="button" style={btnSecondary} onClick={() => setMode(mode === 'otp' ? 'login' : 'otp')}>
+                {mode === 'otp' ? 'Use Password' : 'Email OTP Login'}
+              </button>
+              <button type="button" style={btnSecondary} onClick={() => setMode(mode === 'register' ? 'login' : 'register')}>
+                {mode === 'register' ? 'Back to Login' : 'Register'}
               </button>
               <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('candidate@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Demo Candidate</button>
               <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('admin@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Demo Admin</button>
@@ -129,7 +216,7 @@ export default function App() {
           ) : (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <span>Authenticated: <strong>{auth.user.fullName}</strong> ({auth.user.role})</span>
-              <button onClick={() => setAuth(null)} style={btnSecondary}>Sign Out</button>
+              <button onClick={handleLogout} style={btnSecondary}>Sign Out</button>
             </div>
           )}
           {error && <div style={{ marginTop: 10, color: '#b91c1c', fontSize: 13 }}>{error}</div>}
@@ -138,8 +225,14 @@ export default function App() {
 
         <Routes>
           <Route path="/" element={<PublicPortal setOutput={setOutput} />} />
-          <Route path="/candidate" element={<CandidatePortal auth={auth} setOutput={setOutput} />} />
-          <Route path="/admin" element={<AdminControlCentre auth={auth} setOutput={setOutput} />} />
+          <Route path="/candidate" element={<RoleGuard auth={auth} allowedRoles={['CANDIDATE', 'ADMIN', 'SUPER_ADMIN']} portalName="Candidate Portal"><CandidatePortal auth={auth} setOutput={setOutput} /></RoleGuard>} />
+          <Route path="/admin" element={<RoleGuard auth={auth} allowedRoles={['ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER']} portalName="Board Administration Portal"><AdminControlCentre auth={auth} setOutput={setOutput} /></RoleGuard>} />
+          <Route path="/centre" element={<RoleGuard auth={auth} allowedRoles={['CENTRE_OPERATOR', 'EXAM_CONTROLLER', 'ADMIN', 'SUPER_ADMIN']} portalName="Examination Centre Portal"><CentrePortal auth={auth} setOutput={setOutput} /></RoleGuard>} />
+          <Route path="/evaluator" element={<RoleGuard auth={auth} allowedRoles={['EVALUATOR', 'SUBJECT_EXPERT', 'SCANNING_OPERATOR', 'ADMIN', 'SUPER_ADMIN']} portalName="Evaluator Portal"><EvaluatorPortal auth={auth} setOutput={setOutput} /></RoleGuard>} />
+          <Route path="/support" element={<RoleGuard auth={auth} allowedRoles={['SUPPORT_AGENT', 'SUPPORT_MANAGER', 'HELPDESK_OPERATOR', 'ADMIN', 'SUPER_ADMIN']} portalName="Support Operations Portal"><SupportPortal auth={auth} setOutput={setOutput} /></RoleGuard>} />
+          <Route path="/department" element={<RoleGuard auth={auth} allowedRoles={['RECRUITING_DEPARTMENT', 'ADMIN', 'SUPER_ADMIN']} portalName="Department Portal"><DepartmentPortal auth={auth} setOutput={setOutput} /></RoleGuard>} />
+          <Route path="/finance" element={<RoleGuard auth={auth} allowedRoles={['FINANCE_OFFICER', 'ADMIN', 'SUPER_ADMIN']} portalName="Finance & Audit Portal"><FinancePortal auth={auth} setOutput={setOutput} /></RoleGuard>} />
+          <Route path="/governance" element={<RoleGuard auth={auth} allowedRoles={['ADMIN', 'SUPER_ADMIN']} portalName="Governance & Approval Portal"><GovernancePortal auth={auth} setOutput={setOutput} /></RoleGuard>} />
         </Routes>
       </main>
     </div>
@@ -202,10 +295,7 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
   const [ticketMsg, setTicketMsg] = useState('');
 
   async function callApi(url: string, options?: RequestInit) {
-    if (!auth) {
-      setOutput('Please sign in first.');
-      return null;
-    }
+    if (!auth) return null;
     const res = await fetch(url, {
       ...options,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}`, ...(options?.headers ?? {}) },
@@ -218,14 +308,7 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
   async function submitApplication() {
     const data = await callApi(`${API.APP}/applications`, {
       method: 'POST',
-      body: JSON.stringify({
-        pref1DistrictId: 'DIST-1',
-        pref2DistrictId: 'DIST-2',
-        pref3DistrictId: 'DIST-3',
-        requiresGroundFloor: groundFloor,
-        requiresScribe: scribe,
-        feeWaiverEligible: waiver,
-      }),
+      body: JSON.stringify({ pref1DistrictId: 'DIST-1', pref2DistrictId: 'DIST-2', pref3DistrictId: 'DIST-3', requiresGroundFloor: groundFloor, requiresScribe: scribe, feeWaiverEligible: waiver }),
     });
     if (data?.id) setAppId(data.id);
   }
@@ -250,17 +333,10 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
   }
 
   async function downloadPdf() {
-    if (!auth) return setOutput('Please sign in first.');
-    const res = await fetch(`${API.ADMIT}/admit-cards/download/${auth.user.id}`, {
-      headers: { Authorization: `Bearer ${auth.token}` },
-    });
-    if (!res.ok) {
-      setOutput(JSON.stringify(await res.json(), null, 2));
-      return;
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
+    if (!auth) return;
+    const res = await fetch(`${API.ADMIT}/admit-cards/download/${auth.user.id}`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    if (!res.ok) return setOutput(JSON.stringify(await res.json(), null, 2));
+    window.open(URL.createObjectURL(await res.blob()), '_blank');
     setOutput('Admit Card PDF opened in new tab.');
   }
 
@@ -273,7 +349,6 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
         <label style={{ display: 'block', fontSize: 13, marginBottom: 10 }}><input type="checkbox" checked={waiver} onChange={(e) => setWaiver(e.target.checked)} /> Fee Waiver Eligible</label>
         <button style={btnPrimary} onClick={submitApplication}>Submit Application</button>
       </div>
-
       <div style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>2. Exam Fee Payment</h3>
         <input value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="Application ID" style={{ ...inputStyle, marginBottom: 8 }} />
@@ -282,7 +357,6 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
           {gatewayRef && <button style={btnSecondary} onClick={simulatePaymentSuccess}>Simulate Gateway Success</button>}
         </div>
       </div>
-
       <div style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>3. Admit Card & Result</h3>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -291,7 +365,6 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
           <button style={btnPrimary} onClick={() => auth && callApi(`${API.RESULT}/results/candidate/${auth.user.id}`)}>My Result & Revisions</button>
         </div>
       </div>
-
       <div style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>4. File Answer Key Objection</h3>
         <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -304,7 +377,6 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
           body: JSON.stringify({ shiftNumber: 1, questionNo: objQ, claimedOption: objOpt, rationale: objReason || 'Textbook reference', paymentId: 'demo-obj-pay' }),
         })}>Submit Objection</button>
       </div>
-
       <div style={cardStyle}>
         <h3 style={{ marginTop: 0 }}>5. Support Grievance</h3>
         <input value={ticketSubject} onChange={(e) => setTicketSubject(e.target.value)} placeholder="Subject" style={{ ...inputStyle, marginBottom: 8 }} />
@@ -323,86 +395,75 @@ function CandidatePortal({ auth, setOutput }: { auth: AuthState | null; setOutpu
 
 function AdminControlCentre({ auth, setOutput }: { auth: AuthState | null; setOutput: (s: string) => void }) {
   const [metrics, setMetrics] = useState<Record<string, unknown> | null>(null);
-  const [configs, setConfigs] = useState<Array<{ key: string; value: unknown; currentVersion: number; requiresTwoPersonApproval: boolean }>>([]);
+  const [configs, setConfigs] = useState<Array<{ key: string; value: unknown; currentVersion: number }>>([]);
   const [aiQuestion, setAiQuestion] = useState('How many applications are waiting for payment confirmation?');
   const [aiPrompt, setAiPrompt] = useState('Change the application fee to 600');
   const [proposalId, setProposalId] = useState('');
   const [roleName, setRoleName] = useState('');
 
   async function refreshDashboard() {
-    const res = await fetch(`${API.NOTIF}/ops/dashboard`);
-    setMetrics(await res.json());
+    setMetrics(await (await fetch(`${API.NOTIF}/ops/dashboard`)).json());
   }
 
   async function loadConfigs() {
-    if (!auth) return setOutput('Please sign in as Admin.');
-    const res = await fetch(`${API.CONFIG}/config`, { headers: { Authorization: `Bearer ${auth.token}` } });
-    const data = await res.json();
+    if (!auth) return;
+    const data = await (await fetch(`${API.CONFIG}/config`, { headers: { Authorization: `Bearer ${auth.token}` } })).json();
     setConfigs(data.configs ?? []);
   }
 
   async function rollbackConfig(key: string) {
     if (!auth) return;
-    const res = await fetch(`${API.CONFIG}/config/${key}/rollback/1`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${auth.token}` },
-    });
-    setOutput(JSON.stringify(await res.json(), null, 2));
+    setOutput(JSON.stringify(await (await fetch(`${API.CONFIG}/config/${key}/rollback/1`, { method: 'POST', headers: { Authorization: `Bearer ${auth.token}` } })).json(), null, 2));
     void loadConfigs();
   }
 
   async function createCustomRole() {
     if (!auth || !roleName) return;
-    const res = await fetch(`${API.CONFIG}/rbac/roles`, {
+    setOutput(JSON.stringify(await (await fetch(`${API.CONFIG}/rbac/roles`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
       body: JSON.stringify({ name: roleName.toUpperCase(), permissions: ['audit:read', 'support:read'] }),
-    });
-    setOutput(JSON.stringify(await res.json(), null, 2));
+    })).json(), null, 2));
   }
 
   async function askAi() {
-    if (!auth) return setOutput('Please sign in as Admin.');
-    const res = await fetch(`${API.AI}/ai/ask`, {
+    if (!auth) return;
+    setOutput(JSON.stringify(await (await fetch(`${API.AI}/ai/ask`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
       body: JSON.stringify({ question: aiQuestion }),
-    });
-    setOutput(JSON.stringify(await res.json(), null, 2));
+    })).json(), null, 2));
   }
 
   async function proposeConfigWithAi() {
-    if (!auth) return setOutput('Please sign in as Admin.');
-    const res = await fetch(`${API.AI}/ai/propose-config`, {
+    if (!auth) return;
+    const data = await (await fetch(`${API.AI}/ai/propose-config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
       body: JSON.stringify({ prompt: aiPrompt }),
-    });
-    const data = await res.json();
+    })).json();
     if (data.id) setProposalId(data.id);
     setOutput(JSON.stringify(data, null, 2));
   }
 
   async function confirmAiProposal() {
     if (!auth || !proposalId) return;
-    const res = await fetch(`${API.AI}/ai/proposals/${proposalId}/confirm`, {
+    setOutput(JSON.stringify(await (await fetch(`${API.AI}/ai/proposals/${proposalId}/confirm`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${auth.token}` },
-    });
-    setOutput(JSON.stringify(await res.json(), null, 2));
+    })).json(), null, 2));
   }
 
   async function viewAuditLogs() {
-    if (!auth) return setOutput('Please sign in as Admin.');
-    const res = await fetch(`${API.CONFIG}/audit-logs`, { headers: { Authorization: `Bearer ${auth.token}` } });
-    setOutput(JSON.stringify(await res.json(), null, 2));
+    if (!auth) return;
+    setOutput(JSON.stringify(await (await fetch(`${API.CONFIG}/audit-logs`, { headers: { Authorization: `Bearer ${auth.token}` } })).json(), null, 2));
   }
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <div style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <h3 style={{ margin: 0 }}>Global Operations Dashboard (Live Metrics)</h3>
+          <h3 style={{ margin: 0 }}>Board Administration — Live Metrics</h3>
           <div style={{ display: 'flex', gap: 8 }}>
             <button style={btnPrimary} onClick={refreshDashboard}>Refresh Live Metrics</button>
             <button style={btnSecondary} onClick={viewAuditLogs}>View Audit Logs</button>
@@ -419,7 +480,6 @@ function AdminControlCentre({ auth, setOutput }: { auth: AuthState | null; setOu
           </div>
         )}
       </div>
-
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
         <div style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -433,14 +493,12 @@ function AdminControlCentre({ auth, setOutput }: { auth: AuthState | null; setOu
             </div>
           ))}
         </div>
-
         <div style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>RBAC Custom Role Creator</h3>
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-            <input value={roleName} onChange={(e) => setRoleName(e.target.value)} placeholder="ROLE_NAME (e.g. REGIONAL_AUDITOR)" style={inputStyle} />
+            <input value={roleName} onChange={(e) => setRoleName(e.target.value)} placeholder="ROLE_NAME" style={inputStyle} />
             <button style={btnPrimary} onClick={createCustomRole}>Create Role</button>
           </div>
-
           <h3 style={{ marginTop: 12 }}>AI Admin Copilot <small style={{ color: '#64748b', fontWeight: 400 }}>(Mock AI Provider)</small></h3>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
             <input value={aiQuestion} onChange={(e) => setAiQuestion(e.target.value)} style={inputStyle} />
@@ -450,11 +508,98 @@ function AdminControlCentre({ auth, setOutput }: { auth: AuthState | null; setOu
             <input value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} style={inputStyle} />
             <button style={btnSecondary} onClick={proposeConfigWithAi}>Propose</button>
           </div>
-          {proposalId && (
-            <button style={btnPrimary} onClick={confirmAiProposal}>Human Confirm Proposal ({proposalId.slice(0, 8)})</button>
-          )}
+          {proposalId && <button style={btnPrimary} onClick={confirmAiProposal}>Human Confirm Proposal ({proposalId.slice(0, 8)})</button>}
         </div>
       </div>
+    </div>
+  );
+}
+
+function CentrePortal({ auth, setOutput }: { auth: AuthState | null; setOutput: (s: string) => void }) {
+  async function loadCentres() {
+    const res = await fetch(`${API.ALLOC}/centres`, { headers: { Authorization: `Bearer ${auth?.token ?? ''}` } });
+    setOutput(JSON.stringify(await res.json(), null, 2));
+  }
+  return (
+    <div style={cardStyle}>
+      <h3 style={{ marginTop: 0 }}>Examination Centre Portal</h3>
+      <p style={{ color: '#475569' }}>Manage centre capacities, accessibility arrangements, and attendance.</p>
+      <button style={btnPrimary} onClick={loadCentres}>Load Assigned Centres</button>
+    </div>
+  );
+}
+
+function EvaluatorPortal({ auth, setOutput }: { auth: AuthState | null; setOutput: (s: string) => void }) {
+  async function loadReviewQueue() {
+    if (!auth) return;
+    const res = await fetch(`${API.SCAN}/scans/review-queue`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    setOutput(JSON.stringify(await res.json(), null, 2));
+  }
+  return (
+    <div style={cardStyle}>
+      <h3 style={{ marginTop: 0 }}>Evaluator Portal — Manual Sheet Review</h3>
+      <p style={{ color: '#475569' }}>Inspect unreadable answer sheets and review answer key objections.</p>
+      <button style={btnPrimary} onClick={loadReviewQueue}>Load Manual Review Queue</button>
+    </div>
+  );
+}
+
+function SupportPortal({ auth, setOutput }: { auth: AuthState | null; setOutput: (s: string) => void }) {
+  async function loadTickets() {
+    if (!auth) return;
+    const res = await fetch(`${API.SUPPORT}/support/tickets`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    setOutput(JSON.stringify(await res.json(), null, 2));
+  }
+  return (
+    <div style={cardStyle}>
+      <h3 style={{ marginTop: 0 }}>Support Operations Portal</h3>
+      <p style={{ color: '#475569' }}>Manage candidate tickets, SLAs, and escalations (restricted from financial/result controls).</p>
+      <button style={btnPrimary} onClick={loadTickets}>Load Support Tickets</button>
+    </div>
+  );
+}
+
+function DepartmentPortal({ auth, setOutput }: { auth: AuthState | null; setOutput: (s: string) => void }) {
+  async function loadDeliveries() {
+    if (!auth) return;
+    const res = await fetch(`${API.DEPT}/departments/deliveries`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    setOutput(JSON.stringify(await res.json(), null, 2));
+  }
+  return (
+    <div style={cardStyle}>
+      <h3 style={{ marginTop: 0 }}>Department Portal</h3>
+      <p style={{ color: '#475569' }}>View HMAC-signed selection list deliveries and revision acknowledgements.</p>
+      <button style={btnPrimary} onClick={loadDeliveries}>Load Department Deliveries</button>
+    </div>
+  );
+}
+
+function FinancePortal({ auth, setOutput }: { auth: AuthState | null; setOutput: (s: string) => void }) {
+  async function loadPayments() {
+    if (!auth) return;
+    const res = await fetch(`${API.PAY}/payments`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    setOutput(JSON.stringify(await res.json(), null, 2));
+  }
+  return (
+    <div style={cardStyle}>
+      <h3 style={{ marginTop: 0 }}>Finance & Audit Portal</h3>
+      <p style={{ color: '#475569' }}>Inspect payment ledger, reconciliation events, and exactly-once objection refunds.</p>
+      <button style={btnPrimary} onClick={loadPayments}>Load Payments & Refunds</button>
+    </div>
+  );
+}
+
+function GovernancePortal({ auth, setOutput }: { auth: AuthState | null; setOutput: (s: string) => void }) {
+  async function loadAudit() {
+    if (!auth) return;
+    const res = await fetch(`${API.CONFIG}/audit-logs`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    setOutput(JSON.stringify(await res.json(), null, 2));
+  }
+  return (
+    <div style={cardStyle}>
+      <h3 style={{ marginTop: 0 }}>Governance & Approval Portal</h3>
+      <p style={{ color: '#475569' }}>Review two-person sensitive configuration approvals, AI proposals, and immutable audit logs.</p>
+      <button style={btnPrimary} onClick={loadAudit}>Load Governance Audit Trail</button>
     </div>
   );
 }

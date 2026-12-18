@@ -16,6 +16,7 @@ import {
   hashPassword,
   requireAuth,
   requireRole,
+  revokeAccessToken,
   signAccessToken,
   signRefreshToken,
   validateBody,
@@ -23,6 +24,7 @@ import {
   verifyRefreshToken,
 } from '@parikshahub/shared';
 import { QUEUES } from '@parikshahub/event-contracts';
+import { globalOtpService } from './otp.js';
 
 export interface CandidateRecord {
   id: string;
@@ -88,12 +90,17 @@ const RegisterSchema = z.object({
   role: z
     .enum([
       'CANDIDATE',
+      'SUPER_ADMIN',
       'ADMIN',
       'EXAM_CONTROLLER',
+      'CENTRE_OPERATOR',
+      'EVALUATOR',
       'FINANCE_OFFICER',
       'SUBJECT_EXPERT',
       'SCANNING_OPERATOR',
       'HELPDESK_OPERATOR',
+      'SUPPORT_MANAGER',
+      'SUPPORT_AGENT',
       'RECRUITING_DEPARTMENT',
     ])
     .default('CANDIDATE'),
@@ -197,6 +204,52 @@ export function createApplicationApp(
     } catch {
       res.status(401).json({ error: 'Invalid refresh token' });
     }
+  });
+
+  // Passwordless Email OTP (generic response prevents account enumeration; OTP never returned)
+  app.post('/auth/otp/request', async (req, res) => {
+    const parsed = z.object({ email: z.string().email() }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Valid email is required' });
+      return;
+    }
+    const email = parsed.data.email.trim().toLowerCase();
+    const user = repo.candidatesByEmail.get(email);
+    if (user) {
+      await globalOtpService.requestOtp(email);
+    }
+    res.json({ message: 'If an eligible account exists for this email, a verification code has been sent.' });
+  });
+
+  app.post('/auth/otp/verify', (req, res) => {
+    const parsed = z.object({ email: z.string().email(), otp: z.string().min(6).max(6) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Valid email and 6-digit OTP required' });
+      return;
+    }
+    const email = parsed.data.email.trim().toLowerCase();
+    const check = globalOtpService.verifyOtp(email, parsed.data.otp);
+    if (!check.valid) {
+      res.status(401).json({ error: check.reason ?? 'Invalid OTP' });
+      return;
+    }
+    const user = repo.candidatesByEmail.get(email);
+    if (!user) {
+      res.status(401).json({ error: 'Invalid OTP' });
+      return;
+    }
+    const claims = { sub: user.id, email: user.email, role: user.role, departmentCode: user.departmentCode };
+    res.json({
+      user: { id: user.id, email: user.email, role: user.role, fullName: user.fullName },
+      accessToken: signAccessToken(claims),
+      refreshToken: signRefreshToken(claims),
+    });
+  });
+
+  app.post('/auth/logout', requireAuth, (req: AuthenticatedRequest, res) => {
+    const token = req.headers.authorization?.slice(7);
+    if (token) revokeAccessToken(token);
+    res.json({ loggedOut: true });
   });
 
   // Invariant 10: Object-level authorization ensures candidates only see their own profile

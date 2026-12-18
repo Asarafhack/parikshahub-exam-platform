@@ -7,6 +7,8 @@ export type UserRole =
   | 'SUPER_ADMIN'
   | 'ADMIN'
   | 'EXAM_CONTROLLER'
+  | 'CENTRE_OPERATOR'
+  | 'EVALUATOR'
   | 'FINANCE_OFFICER'
   | 'SUBJECT_EXPERT'
   | 'SCANNING_OPERATOR'
@@ -14,6 +16,12 @@ export type UserRole =
   | 'SUPPORT_MANAGER'
   | 'SUPPORT_AGENT'
   | 'RECRUITING_DEPARTMENT';
+
+export const revokedTokens = new Set<string>();
+
+export function revokeAccessToken(token: string): void {
+  revokedTokens.add(token);
+}
 
 export interface AuthClaims {
   sub: string;
@@ -68,6 +76,10 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
     return;
   }
   const token = header.slice(7);
+  if (revokedTokens.has(token)) {
+    res.status(401).json({ error: 'Session has been revoked' });
+    return;
+  }
   try {
     req.user = verifyAccessToken(token);
     next();
