@@ -1,0 +1,51 @@
+name: Docker Compose Infrastructure Verification
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  compose-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config -q
+
+      - name: Start Postgres, Redis, RabbitMQ, MinIO and services
+        run: docker compose up -d --build postgres redis rabbitmq minio
+
+      - name: Wait for infrastructure healthchecks
+        run: |
+          for i in $(seq 1 30); do
+            if docker compose ps --format json | grep -q '"Health":"healthy"'; then
+              echo "Infrastructure healthy"
+              break
+            fi
+            sleep 2
+          done
+          docker compose ps
+
+      - name: Install dependencies and run tests & 18 scenarios
+        run: |
+          npm ci
+          npm run typecheck
+          npm --workspace=apps/frontend run build
+          npm test
+          npm run scenario -- all
+
+      - name: Upload Compose logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-logs
+          path: data/
+          if-no-files-found: ignore

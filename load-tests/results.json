@@ -1,67 +1,67 @@
 {
-  "measuredAt": "2026-12-18T11:26:09.069Z",
+  "measuredAt": "2026-12-18T16:27:35.044Z",
   "environment": "Node v25.6.1 on win32 (x64)",
   "datasetSize": 1000,
   "stages": [
     {
       "stage": "cold_warmup_25vu_full",
       "virtualUsers": 25,
-      "durationSec": 1.55,
-      "totalRequests": 425,
-      "rps": 274.4,
-      "avgLatencyMs": 89.02,
-      "p50LatencyMs": 84.23,
-      "p95LatencyMs": 137.47,
-      "p99LatencyMs": 160.37,
+      "durationSec": 1.52,
+      "totalRequests": 675,
+      "rps": 443.8,
+      "avgLatencyMs": 55.83,
+      "p50LatencyMs": 53.62,
+      "p95LatencyMs": 65.27,
+      "p99LatencyMs": 133.18,
       "errorRate": 0,
       "errorBreakdown": {},
-      "memoryMb": 101.7
+      "memoryMb": 87.4
     },
     {
       "stage": "warm_100vu_full",
       "virtualUsers": 100,
-      "durationSec": 2.21,
-      "totalRequests": 612,
-      "rps": 276.5,
-      "avgLatencyMs": 343.46,
-      "p50LatencyMs": 350.72,
-      "p95LatencyMs": 503.31,
-      "p99LatencyMs": 522.18,
+      "durationSec": 2.12,
+      "totalRequests": 1064,
+      "rps": 502.8,
+      "avgLatencyMs": 195.95,
+      "p50LatencyMs": 195.01,
+      "p95LatencyMs": 214.33,
+      "p99LatencyMs": 355.03,
       "errorRate": 0,
       "errorBreakdown": {},
-      "memoryMb": 115.7
+      "memoryMb": 79.4
     },
     {
       "stage": "peak_250vu_full",
       "virtualUsers": 250,
-      "durationSec": 2.63,
-      "totalRequests": 759,
-      "rps": 288.6,
-      "avgLatencyMs": 778.97,
-      "p50LatencyMs": 676.69,
-      "p95LatencyMs": 1758.34,
-      "p99LatencyMs": 2273.15,
-      "errorRate": 0.0237,
+      "durationSec": 2.3,
+      "totalRequests": 1058,
+      "rps": 460.2,
+      "avgLatencyMs": 517.3,
+      "p50LatencyMs": 509.74,
+      "p95LatencyMs": 1015.04,
+      "p99LatencyMs": 1446.04,
+      "errorRate": 0.017,
       "errorBreakdown": {
-        "connect ECONNREFUSED 127.0.0.1:55253": 18
+        "connect ECONNREFUSED 127.0.0.1:50322": 18
       },
-      "memoryMb": 120
+      "memoryMb": 143.6
     },
     {
       "stage": "peak_250vu_paginated_50",
       "virtualUsers": 250,
-      "durationSec": 2.02,
-      "totalRequests": 3172,
-      "rps": 1568,
-      "avgLatencyMs": 158.33,
-      "p50LatencyMs": 108.34,
-      "p95LatencyMs": 450.86,
-      "p99LatencyMs": 687.57,
-      "errorRate": 0.0069,
+      "durationSec": 2.06,
+      "totalRequests": 4122,
+      "rps": 1997.1,
+      "avgLatencyMs": 123.87,
+      "p50LatencyMs": 106.99,
+      "p95LatencyMs": 211.85,
+      "p99LatencyMs": 381.59,
+      "errorRate": 0.0056,
       "errorBreakdown": {
-        "connect ECONNREFUSED 127.0.0.1:55253": 22
+        "connect ECONNREFUSED 127.0.0.1:50322": 23
       },
-      "memoryMb": 144.4
+      "memoryMb": 133.2
     }
   ]
 }

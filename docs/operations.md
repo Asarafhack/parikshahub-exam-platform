@@ -15,7 +15,8 @@
 - **Measured Local Bottleneck & Mitigation**:
   - In local single-process testing (`load-tests/results.json`), `GET /results/merit-list` returning all 1,000 candidate records in one JSON payload saturated at **250 VUs** (`116.7 RPS`, `1,902 ms` avg, `4,093 ms` p95, `3.57%` `ECONNREFUSED` from TCP accept-queue / event-loop saturation during repeated full-array JSON serialization).
   - Adding `?limit=50&offset=0` pagination on the read model reduces per-request serialization cost; in production, horizontal `result-service` replicas behind an L7 load balancer + Redis pre-serialized JSON cache handle 2M/hr (~555 RPS avg, ~2,500 RPS peak).
-- **Queue draining**: 900,000 notifications at 100 SMS/sec takes ~150 minutes on a single SMS vendor pipe; WhatsApp fallback + batching handles silent 2% drops.
+- **Queue draining**:
+  - **900,000 notifications in 30 minutes**: A single SMS vendor capped at `100 msg/sec` can send at most `180,000` messages in 30 minutes (`900,000 / 100 = 9,000s = ~2.5 hours`). Meeting the 30-minute SLA requires multi-channel parallel dispatch (WhatsApp + Email + SMS) and/or multiple SMS vendor pipes, with WhatsApp fallback covering the ~2% silent SMS drops.
 
 ## 4. Payment & Scoring Correctness
 - **Money**: Unique `(applicationId, purpose)` and `idempotencyKey` prevent double charges; `refund:${objectionId}` prevents double refunds.

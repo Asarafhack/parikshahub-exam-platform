@@ -64,10 +64,17 @@ npm run scenario -- answer-key-revision
 npm run loadtest
 ```
 
+## Submission Links
+
+- **Public GitHub Repository**: `<Add public GitHub repo URL>`
+- **Live Deployment URL**: `<Add public URL or see docs/deploy.md>`
+- **Walkthrough Video (<= 3 min)**: `<Add Google Drive / Loom view-only link>`
+
 ## Documentation Index
 
 - [Solution & Architecture Decisions](docs/solution.md)
 - [OpenAPI Specification](docs/openapi.yaml)
 - [Event & Queue Catalogue](docs/events.md)
 - [Operations Runbook & Cost Estimate](docs/operations.md)
+- [Public Deployment Guide](docs/deploy.md)
 - [3-Minute Walkthrough Script](docs/walkthrough-script.md)
