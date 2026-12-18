@@ -14,7 +14,15 @@ openssl rand -hex 32   # -> JWT_REFRESH_SECRET
 openssl rand -hex 32   # -> OTP_SECRET
 openssl rand -hex 32   # -> DEPARTMENT_HMAC_SECRET
 ```
-Ensure `VITE_SHOW_DEMO_HINTS=false` and `NODE_ENV=production` in `.env`.
+Ensure `VITE_SHOW_DEMO_HINTS=false` and `NODE_ENV=production` in `.env`, and configure live SMTP for passwordless Email OTP delivery:
+```bash
+SMTP_HOST=smtp.your-provider.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-smtp-user
+SMTP_PASS=your-smtp-password
+MAIL_FROM=no-reply@parikshahub.example
+```
 
 ## 3. Start Full Stack with One Command
 ```bash

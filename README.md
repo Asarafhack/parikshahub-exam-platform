@@ -1,12 +1,8 @@
-<p align="center">
-  <img src="apps/frontend/public/logo.svg" alt="ParikshaHub Logo" width="72" height="72" />
-</p>
+![ParikshaHub Logo](apps/frontend/public/logo.svg)
 
-<h1 align="center">ParikshaHub — Saptagiri State Recruitment Board</h1>
+# ParikshaHub — Saptagiri State Recruitment Board
 
-<p align="center">
-  Event-driven, service-oriented government examination & recruitment platform designed for 900,000 applicants, 450 centres, 30 districts, 3 shifts, and 40 recruiting departments.
-</p>
+> Event-driven, service-oriented government examination & recruitment platform designed for 900,000 applicants, 450 centres, 30 districts, 3 shifts, and 40 recruiting departments. Web UI authentication uses **passwordless Email OTP** (`DevMockEmailTransport` locally; live SMTP via `.env` in production).
 
 ---
 

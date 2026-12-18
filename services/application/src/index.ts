@@ -84,7 +84,7 @@ export const applicationRepo = new ApplicationRepository();
 const RegisterSchema = z.object({
   email: z.string().email(),
   phone: z.string().min(10).max(15),
-  password: z.string().min(6),
+  password: z.string().min(6).optional(),
   fullName: z.string().min(2),
   dob: z.string(),
   category: z.enum(['GENERAL', 'OBC', 'SC', 'ST', 'EWS']).default('GENERAL'),
@@ -151,7 +151,7 @@ export function createApplicationApp(
       id,
       email: body.email,
       phone: body.phone,
-      passwordHash: hashPassword(body.password),
+      passwordHash: hashPassword(body.password ?? crypto.randomBytes(24).toString('hex')),
       role: body.role,
       fullName: body.fullName,
       dob: body.dob,

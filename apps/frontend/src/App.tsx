@@ -18,8 +18,6 @@ const API = {
   AI: 'http://localhost:4014',
 };
 
-const SHOW_DEMO_HINTS = import.meta.env.VITE_SHOW_DEMO_HINTS === 'true';
-
 interface AuthState {
   token: string;
   user: { id: string; email: string; role: string; fullName: string };
@@ -261,10 +259,8 @@ export default function App() {
 }
 
 function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
-  const [mode, setMode] = useState<'login' | 'otp' | 'register'>('login');
+  const [mode, setMode] = useState<'otp' | 'register'>('otp');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPw, setShowPw] = useState(false);
   const [otp, setOtp] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [fullName, setFullName] = useState('');
@@ -286,7 +282,6 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
     setNotice('');
 
     if (!email.includes('@')) return setError('Please enter a valid email address.');
-    if (mode === 'login' && password.length < 6) return setError('Password must be at least 6 characters.');
     if (mode === 'otp' && otp.trim().length !== 6) return setError('Please enter the 6-digit verification code.');
     if (mode === 'register' && (fullName.trim().length < 2 || phone.trim().length < 10)) {
       return setError('Please enter your full name and a valid 10-digit mobile number.');
@@ -294,12 +289,8 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
 
     setLoading(true);
     try {
-      const url =
-        mode === 'otp' ? `${API.APP}/auth/otp/verify` :
-        mode === 'register' ? `${API.APP}/auth/register` : `${API.APP}/auth/login`;
-      const body =
-        mode === 'otp' ? { email, otp } :
-        mode === 'register' ? { email, password, fullName, phone, dob } : { email, password };
+      const url = mode === 'otp' ? `${API.APP}/auth/otp/verify` : `${API.APP}/auth/register`;
+      const body = mode === 'otp' ? { email, otp } : { email, fullName, phone, dob };
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -307,7 +298,7 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? 'Authentication failed. Please check your credentials.');
+        setError(data.error ?? 'Authentication failed. Please verify your code or details.');
       } else {
         onSuccess({ token: data.accessToken, user: data.user });
       }
@@ -337,15 +328,14 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <img src="/logo.svg" alt="ParikshaHub" width={34} height={34} />
         <div>
-          <h2 style={{ margin: 0, fontSize: 18 }}>ParikshaHub Portal Access</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>ParikshaHub Passwordless Access</h2>
           <div style={{ fontSize: 12, color: '#64748b' }}>Saptagiri State Recruitment Board</div>
         </div>
       </div>
 
       <div className="ph-tabs">
-        <button type="button" className={`ph-tab ${mode === 'login' ? 'active' : ''}`} onClick={() => { setMode('login'); setError(''); }}>Password</button>
-        <button type="button" className={`ph-tab ${mode === 'otp' ? 'active' : ''}`} onClick={() => { setMode('otp'); setError(''); }}>Email OTP</button>
-        <button type="button" className={`ph-tab ${mode === 'register' ? 'active' : ''}`} onClick={() => { setMode('register'); setError(''); }}>Register</button>
+        <button type="button" className={`ph-tab ${mode === 'otp' ? 'active' : ''}`} onClick={() => { setMode('otp'); setError(''); }}>Email OTP Sign In</button>
+        <button type="button" className={`ph-tab ${mode === 'register' ? 'active' : ''}`} onClick={() => { setMode('register'); setError(''); }}>Candidate Registration</button>
       </div>
 
       <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }}>
@@ -356,34 +346,22 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
             <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} style={inputStyle} required />
           </>
         )}
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" style={inputStyle} required />
-        {mode === 'otp' ? (
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Registered Email Address" style={inputStyle} required />
+        {mode === 'otp' && (
           <div style={{ display: 'flex', gap: 8 }}>
-            <input value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit OTP" maxLength={6} style={inputStyle} required />
+            <input value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="6-digit Email OTP" maxLength={6} style={inputStyle} required />
             <button type="button" className="ph-btn" style={btnSecondary} disabled={otpCooldown > 0} onClick={sendOtp}>
               {otpCooldown > 0 ? `Resend (${otpCooldown}s)` : 'Send OTP'}
             </button>
           </div>
-        ) : (
-          <div style={{ display: 'flex', gap: 6 }}>
-            <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" style={inputStyle} required />
-            <button type="button" className="ph-btn" style={btnSecondary} onClick={() => setShowPw((s) => !s)}>{showPw ? 'Hide' : 'Show'}</button>
-          </div>
         )}
         <button type="submit" className="ph-btn" style={btnPrimary} disabled={loading}>
-          {loading ? 'Authenticating...' : mode === 'login' ? 'Sign In' : mode === 'otp' ? 'Verify & Sign In' : 'Create Candidate Account'}
+          {loading ? 'Authenticating...' : mode === 'otp' ? 'Verify OTP & Sign In' : 'Create Candidate Account'}
         </button>
       </form>
 
       {notice && <div style={{ marginTop: 12, padding: 10, background: '#dcfce7', color: '#166534', borderRadius: 6, fontSize: 13 }}>{notice}</div>}
       {error && <div style={{ marginTop: 12, padding: 10, background: '#fee2e2', color: '#991b1b', borderRadius: 6, fontSize: 13 }}>{error}</div>}
-
-      {SHOW_DEMO_HINTS && (
-        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed #cbd5e1', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('candidate@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Fill Candidate</button>
-          <button type="button" style={btnSecondary} onClick={() => { setMode('login'); setEmail('admin@parikshahub.gov.in'); setPassword('Demo@1234'); }}>Fill Admin</button>
-        </div>
-      )}
     </div>
   );
 }
