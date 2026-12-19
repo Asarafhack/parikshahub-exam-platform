@@ -270,8 +270,10 @@ export default function App() {
 }
 
 function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
-  const [mode, setMode] = useState<'otp' | 'register'>('otp');
+  const [mode, setMode] = useState<'otp' | 'password' | 'register'>('otp');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [fullName, setFullName] = useState('');
@@ -294,14 +296,25 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
 
     if (!email.includes('@')) return setError('Please enter a valid email address.');
     if (mode === 'otp' && otp.trim().length !== 6) return setError('Please enter the 6-digit verification code.');
+    if (mode === 'password' && password.length < 6) return setError('Please enter your account password.');
     if (mode === 'register' && (fullName.trim().length < 2 || phone.trim().length < 10)) {
       return setError('Please enter your full name and a valid 10-digit mobile number.');
     }
 
     setLoading(true);
     try {
-      const url = mode === 'otp' ? `${API.APP}/auth/otp/verify` : `${API.APP}/auth/register`;
-      const body = mode === 'otp' ? { email, otp } : { email, fullName, phone, dob };
+      const url =
+        mode === 'otp'
+          ? `${API.APP}/auth/otp/verify`
+          : mode === 'password'
+            ? `${API.APP}/auth/login`
+            : `${API.APP}/auth/register`;
+      const body =
+        mode === 'otp'
+          ? { email, otp }
+          : mode === 'password'
+            ? { email, password }
+            : { email, fullName, phone, dob };
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -354,14 +367,15 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <img src="/logo.svg" alt="ParikshaHub" width={34} height={34} />
         <div>
-          <h2 style={{ margin: 0, fontSize: 18 }}>ParikshaHub Passwordless Access</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>ParikshaHub Portal Sign In</h2>
           <div style={{ fontSize: 12, color: '#64748b' }}>Saptagiri State Recruitment Board</div>
         </div>
       </div>
 
       <div className="ph-tabs">
-        <button type="button" className={`ph-tab ${mode === 'otp' ? 'active' : ''}`} onClick={() => { setMode('otp'); setError(''); }}>Email OTP Sign In</button>
-        <button type="button" className={`ph-tab ${mode === 'register' ? 'active' : ''}`} onClick={() => { setMode('register'); setError(''); }}>Candidate Registration</button>
+        <button type="button" className={`ph-tab ${mode === 'otp' ? 'active' : ''}`} onClick={() => { setMode('otp'); setError(''); }}>Email OTP</button>
+        <button type="button" className={`ph-tab ${mode === 'password' ? 'active' : ''}`} onClick={() => { setMode('password'); setError(''); }}>Staff / Password</button>
+        <button type="button" className={`ph-tab ${mode === 'register' ? 'active' : ''}`} onClick={() => { setMode('register'); setError(''); }}>Register</button>
       </div>
 
       <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }}>
@@ -381,8 +395,29 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
             </button>
           </div>
         )}
+        {mode === 'password' && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Account Password"
+              style={inputStyle}
+              required
+            />
+            <button type="button" className="ph-btn" style={btnSecondary} onClick={() => setShowPassword((s) => !s)}>
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+        )}
         <button type="submit" className="ph-btn" style={btnPrimary} disabled={loading}>
-          {loading ? 'Authenticating...' : mode === 'otp' ? 'Verify OTP & Sign In' : 'Create Candidate Account'}
+          {loading
+            ? 'Authenticating...'
+            : mode === 'otp'
+              ? 'Verify OTP & Sign In'
+              : mode === 'password'
+                ? 'Sign In'
+                : 'Create Candidate Account'}
         </button>
       </form>
 
