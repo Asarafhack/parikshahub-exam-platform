@@ -9,7 +9,7 @@
 ## Submission Links
 
 - **Public GitHub Repository**: https://github.com/Asarafhack/parikshahub-exam-platform
-- **Live Deployment URL**: `[Add after deployment — see docs/deploy.md]`
+- **Live Deployment URL**: https://parikshahub-exam-platform.onrender.com
 - **Walkthrough Video (<= 3 min)**: `[Add Google Drive / Loom view-only link]`
 
 ## Documentation Index

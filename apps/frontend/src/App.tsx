@@ -539,6 +539,9 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
   const [objection, setObjection] = useState<{ id: string; questionNo: number; shiftNumber: number; claimedOption: string; rationale: string; status: string; refundTriggered: boolean } | null>(null);
   const [tickets, setTickets] = useState<Array<{ id: string; subject: string; status: string }>>([]);
 
+  const [pref1, setPref1] = useState('DIST-1');
+  const [pref2, setPref2] = useState('DIST-2');
+  const [pref3, setPref3] = useState('DIST-3');
   const [groundFloor, setGroundFloor] = useState(false);
   const [scribe, setScribe] = useState(false);
   const [waiver, setWaiver] = useState(false);
@@ -590,7 +593,7 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
       const res = await fetch(`${API.APP}/applications`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-        body: JSON.stringify({ pref1DistrictId: 'DIST-1', pref2DistrictId: 'DIST-2', pref3DistrictId: 'DIST-3', requiresGroundFloor: groundFloor, requiresScribe: scribe, feeWaiverEligible: waiver }),
+        body: JSON.stringify({ pref1DistrictId: pref1, pref2DistrictId: pref2, pref3DistrictId: pref3, requiresGroundFloor: groundFloor, requiresScribe: scribe, feeWaiverEligible: waiver }),
       });
       const data = await res.json();
       if (!res.ok) return notify('error', data.error ?? 'Could not submit application.');
@@ -639,6 +642,11 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
             if (cbData.payment) setPayment(cbData.payment);
             notify('success', 'Razorpay Test payment settled.');
           },
+          modal: {
+            ondismiss: () => {
+              notify('info', 'Razorpay checkout closed. You can retry or use Simulator Approve / Reject below.');
+            },
+          },
         });
         rzp.open();
         return;
@@ -650,18 +658,18 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
     }
   }
 
-  async function simulatePaymentSuccess() {
+  async function simulatePayment(status: 'SUCCESS' | 'FAILED') {
     if (!payment) return;
     setBusy(true);
     try {
       const res = await fetch(`${API.PAY}/payments/callback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventKey: `ui-cb-${payment.gatewayRef}`, gatewayRef: payment.gatewayRef, status: 'SUCCESS' }),
+        body: JSON.stringify({ eventKey: `ui-cb-${status}-${payment.gatewayRef}`, gatewayRef: payment.gatewayRef, status }),
       });
       const data = await res.json();
       if (data.payment) setPayment(data.payment);
-      notify('success', 'Payment settled successfully.');
+      notify(status === 'SUCCESS' ? 'success' : 'error', status === 'SUCCESS' ? 'Payment settled via simulator.' : 'Payment rejected via simulator.');
     } finally {
       setBusy(false);
     }
@@ -747,7 +755,25 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 16 }}>
         <div className="ph-card" style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>1. Application & Accessibility</h3>
+          <h3 style={{ marginTop: 0 }}>1. Application &amp; Exam Preferences</h3>
+          <div style={{ fontSize: 12, color: '#475569', marginBottom: 8 }}>Exam: <strong>Saptagiri Combined Recruitment 2026</strong></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 10 }}>
+            <select value={pref1} onChange={(e) => setPref1(e.target.value)} style={inputStyle} aria-label="Preference 1">
+              <option value="DIST-1">Pref 1: District 1</option>
+              <option value="DIST-2">Pref 1: District 2</option>
+              <option value="DIST-3">Pref 1: District 3</option>
+            </select>
+            <select value={pref2} onChange={(e) => setPref2(e.target.value)} style={inputStyle} aria-label="Preference 2">
+              <option value="DIST-2">Pref 2: District 2</option>
+              <option value="DIST-1">Pref 2: District 1</option>
+              <option value="DIST-3">Pref 2: District 3</option>
+            </select>
+            <select value={pref3} onChange={(e) => setPref3(e.target.value)} style={inputStyle} aria-label="Preference 3">
+              <option value="DIST-3">Pref 3: District 3</option>
+              <option value="DIST-1">Pref 3: District 1</option>
+              <option value="DIST-2">Pref 3: District 2</option>
+            </select>
+          </div>
           <label style={{ display: 'block', fontSize: 13 }}><input type="checkbox" checked={groundFloor} onChange={(e) => setGroundFloor(e.target.checked)} /> Require Ground-Floor Seat</label>
           <label style={{ display: 'block', fontSize: 13 }}><input type="checkbox" checked={scribe} onChange={(e) => setScribe(e.target.checked)} /> Require Scribe</label>
           <label style={{ display: 'block', fontSize: 13, marginBottom: 12 }}><input type="checkbox" checked={waiver} onChange={(e) => setWaiver(e.target.checked)} /> Fee Waiver Eligible</label>
@@ -765,8 +791,13 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
         <div className="ph-card" style={cardStyle}>
           <h3 style={{ marginTop: 0 }}>2. Exam Fee Payment</h3>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="ph-btn" style={btnPrimary} disabled={busy} onClick={initiatePayment}>Initiate Exam Fee</button>
-            {payment && payment.status === 'INITIATED' && <button className="ph-btn" style={btnSecondary} disabled={busy} onClick={simulatePaymentSuccess}>Simulate Gateway Success</button>}
+            <button className="ph-btn" style={btnPrimary} disabled={busy} onClick={initiatePayment}>Initiate Exam Fee ({waiver ? '₹0 Waiver' : '₹500'})</button>
+            {payment && payment.status !== 'SUCCESS' && (
+              <>
+                <button className="ph-btn" style={btnSecondary} disabled={busy} onClick={() => simulatePayment('SUCCESS')}>Simulator: Approve</button>
+                <button className="ph-btn" style={btnSecondary} disabled={busy} onClick={() => simulatePayment('FAILED')}>Simulator: Reject</button>
+              </>
+            )}
           </div>
           {payment ? (
             <div style={{ marginTop: 12, padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13 }}>
@@ -795,13 +826,29 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
             </div>
           </div>
           {admitCard && (
-            <div style={{ padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13, marginBottom: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <StatusBadge label={`CARD: ${admitCard.status}`} tone={admitCard.status === 'READY' ? 'green' : 'amber'} />
-                <span style={{ fontSize: 12, color: '#475569' }}>{auth.user.fullName}</span>
+            <div style={{ border: '1.5px solid #0f2a5c', borderRadius: 10, overflow: 'hidden', marginBottom: 10, background: '#ffffff' }}>
+              <div style={{ background: '#0f2a5c', color: '#ffffff', padding: '8px 12px', borderBottom: '3px solid #d97706', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700 }}>PARIKSHAHUB · OFFICIAL ID CARD</div>
+                  <div style={{ fontSize: 10, color: '#cbd5e1' }}>Saptagiri State Recruitment Board</div>
+                </div>
+                <StatusBadge label={admitCard.status} tone={admitCard.status === 'READY' ? 'green' : 'amber'} />
               </div>
-              {admitCard.centreId && <div style={{ marginTop: 6, fontSize: 12 }}>Centre: <strong>{admitCard.centreId}</strong> · Shift {admitCard.shiftNumber ?? 1} · Card v{admitCard.currentVersion}</div>}
-              {admitCard.qrToken && <div style={{ marginTop: 4, fontSize: 12 }}>QR: <code>{admitCard.qrToken}</code></div>}
+              <div style={{ padding: 10, display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', fontSize: 12 }}>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13 }}>{auth.user.fullName}</div>
+                  <div style={{ color: '#475569', fontSize: 11 }}>{auth.user.email}</div>
+                  {admitCard.centreId && <div style={{ marginTop: 4 }}>Centre: <strong>{admitCard.centreId}</strong> · Shift {admitCard.shiftNumber ?? 1} · v{admitCard.currentVersion}</div>}
+                  {admitCard.qrToken && <div style={{ marginTop: 4 }}>QR: <code>{admitCard.qrToken}</code></div>}
+                </div>
+                {photoPreview ? (
+                  <img src={photoPreview} alt="ID Photo" width={54} height={60} style={{ borderRadius: 6, objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+                ) : (
+                  <div style={{ width: 54, height: 60, borderRadius: 6, border: '1px dashed #94a3b8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#64748b', textAlign: 'center' }}>
+                    PHOTO<br />v{photoVersion ?? 1}
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {resultData && (

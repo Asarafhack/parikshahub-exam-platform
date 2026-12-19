@@ -55,6 +55,10 @@ export const admitCardRepo = new AdmitCardRepository();
 /**
  * Generates a minimal, valid PDF-1.4 document containing candidate & exam details.
  */
+function escPdf(s: string): string {
+  return s.replace(/[()\\]/g, '');
+}
+
 export function buildAdmitCardPdf(params: {
   cardId: string;
   candidateId: string;
@@ -68,40 +72,63 @@ export function buildAdmitCardPdf(params: {
   qrToken: string;
   photoVersion: number;
 }): Buffer {
-  const textLines = [
-    'PARIKSHAHUB - OFFICIAL ADMIT CARD (SAPTAGIRI STATE RECRUITMENT BOARD)',
-    `Card ID: ${params.cardId} | Version: v${params.version}`,
-    `Candidate: ${params.candidateName ?? params.candidateId}${params.candidateEmail ? ` (${params.candidateEmail})` : ''}`,
-    `Candidate ID: ${params.candidateId}`,
-    `Exam Centre: ${params.centreName ?? params.centreId} (${params.centreId}) | Shift: ${params.shiftNumber}${params.seatNumber ? ` | Seat: ${params.seatNumber}` : ''}`,
-    `Photo Version: v${params.photoVersion}`,
-    `QR Verification Token: ${params.qrToken}`,
-  ];
-  const streamContent = `BT\n/F1 12 Tf\n50 750 Td\n${textLines
-    .map((line, i) => `${i === 0 ? '' : '0 -20 Td\n'}(${line.replace(/[()\\]/g, '')}) Tj`)
-    .join('\n')}\nET`;
+  const safeName = escPdf(params.candidateName ?? params.candidateId);
+  const safeEmail = escPdf(params.candidateEmail ?? '');
+  const safeCentre = escPdf(`${params.centreName ?? params.centreId} (${params.centreId})`);
+  const safeQr = escPdf(params.qrToken);
+  const safeCard = escPdf(params.cardId.slice(0, 18));
 
-  const pdf = [
-    '%PDF-1.4',
+  const streamContent = [
+    // Outer card border & light background
+    '0.98 0.99 1.00 rg 4 4 412 252 re f',
+    '0.06 0.16 0.36 RG 1.5 w 4 4 412 252 re S',
+    // Navy header & gold accent stripe
+    '0.06 0.16 0.36 rg 4 212 412 44 re f',
+    '0.85 0.47 0.02 rg 4 208 412 4 re f',
+    // Photo box on right
+    '0.95 0.96 0.98 rg 316 102 84 94 re f',
+    '0.58 0.64 0.72 RG 1 w 316 102 84 94 re S',
+    // QR footer box
+    '0.94 0.96 0.99 rg 16 14 384 30 re f',
+    '0.80 0.84 0.90 RG 0.8 w 16 14 384 30 re S',
+    // Header text (white)
+    'BT 1 1 1 rg /F2 11 Tf 16 238 Td (PARIKSHAHUB - OFFICIAL ADMIT CARD) Tj ET',
+    'BT 0.85 0.90 0.98 rg /F1 8 Tf 16 222 Td (SAPTAGIRI STATE RECRUITMENT BOARD  |  ID CARD) Tj ET',
+    // Photo box label
+    'BT 0.28 0.33 0.41 rg /F2 8 Tf 334 152 Td (PHOTO) Tj ET',
+    `BT 0.11 0.31 0.85 rg /F2 9 Tf 342 136 Td (v${params.photoVersion}) Tj ET`,
+    'BT 0.39 0.45 0.55 rg /F1 7 Tf 326 116 Td (VERIFIED) Tj ET',
+    // Candidate & exam fields
+    'BT 0.06 0.09 0.16 rg /F2 11 Tf 16 184 Td (' + safeName + ') Tj ET',
+    safeEmail ? 'BT 0.28 0.33 0.41 rg /F1 8.5 Tf 16 170 Td (' + safeEmail + ') Tj ET' : '',
+    'BT 0.06 0.09 0.16 rg /F1 8.5 Tf 16 148 Td (Candidate ID: ' + escPdf(params.candidateId.slice(0, 22)) + ') Tj ET',
+    'BT 0.06 0.09 0.16 rg /F1 8.5 Tf 16 132 Td (Card ID: ' + safeCard + '  |  Version: v' + params.version + ') Tj ET',
+    'BT 0.06 0.09 0.16 rg /F2 8.5 Tf 16 112 Td (Exam Centre: ' + safeCentre + ') Tj ET',
+    `BT 0.06 0.09 0.16 rg /F1 8.5 Tf 16 96 Td (Shift: ${params.shiftNumber}  |  Seat No: ${params.seatNumber ?? 'TBD'}  |  Photo: v${params.photoVersion}) Tj ET`,
+    'BT 0.06 0.16 0.36 rg /F2 8 Tf 24 25 Td (QR Token: ' + safeQr + ') Tj ET',
+  ].filter(Boolean).join('\n');
+
+  const objs = [
     '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
     '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
-    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj',
-    `4 0 obj << /Length ${Buffer.byteLength(streamContent)} >> stream\n${streamContent}\nendstream endobj`,
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 420 260] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >> endobj',
+    `4 0 obj << /Length ${Buffer.byteLength(streamContent, 'utf-8')} >> stream\n${streamContent}\nendstream endobj`,
     '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
-    'xref',
-    '0 6',
-    '0000000000 65535 f ',
-    '0000000009 00000 n ',
-    '0000000058 00000 n ',
-    '0000000115 00000 n ',
-    '0000000241 00000 n ',
-    '0000000400 00000 n ',
-    'trailer << /Size 6 /Root 1 0 R >>',
-    'startxref',
-    '468',
-    '%%EOF',
-  ].join('\n');
+    '6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj',
+  ];
 
+  let body = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objs) {
+    offsets.push(Buffer.byteLength(body, 'utf-8'));
+    body += obj + '\n';
+  }
+  const xrefStart = Buffer.byteLength(body, 'utf-8');
+  let xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objs.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  const pdf = `${body}${xref}trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
   return Buffer.from(pdf, 'utf-8');
 }
 
