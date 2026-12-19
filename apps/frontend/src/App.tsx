@@ -60,12 +60,12 @@ function getDefaultPortalForRole(role: string): string {
 }
 
 const PORTAL_LINKS = [
-  { path: '/candidate', label: 'Candidate Portal', roles: ['CANDIDATE', 'ADMIN', 'SUPER_ADMIN'] },
+  { path: '/candidate', label: 'Candidate Portal', roles: ['CANDIDATE'] },
   { path: '/admin', label: 'Board Admin', roles: ['ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER'] },
-  { path: '/centre', label: 'Centre Ops', roles: ['CENTRE_OPERATOR', 'EXAM_CONTROLLER', 'ADMIN', 'SUPER_ADMIN'] },
-  { path: '/evaluator', label: 'Evaluator', roles: ['EVALUATOR', 'SUBJECT_EXPERT', 'SCANNING_OPERATOR', 'ADMIN', 'SUPER_ADMIN'] },
+  { path: '/centre', label: 'Centre Ops', roles: ['CENTRE_OPERATOR', 'EXAM_CONTROLLER'] },
+  { path: '/evaluator', label: 'Evaluator', roles: ['EVALUATOR', 'SUBJECT_EXPERT', 'SCANNING_OPERATOR'] },
   { path: '/support', label: 'Support Desk', roles: ['SUPPORT_AGENT', 'SUPPORT_MANAGER', 'HELPDESK_OPERATOR', 'ADMIN', 'SUPER_ADMIN'] },
-  { path: '/department', label: 'Department', roles: ['RECRUITING_DEPARTMENT', 'ADMIN', 'SUPER_ADMIN'] },
+  { path: '/department', label: 'Department', roles: ['RECRUITING_DEPARTMENT'] },
   { path: '/finance', label: 'Finance & Audit', roles: ['FINANCE_OFFICER', 'ADMIN', 'SUPER_ADMIN'] },
   { path: '/governance', label: 'Governance', roles: ['ADMIN', 'SUPER_ADMIN'] },
 ];
@@ -547,6 +547,35 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
   const [objReason, setObjReason] = useState('');
   const [ticketSubject, setTicketSubject] = useState('');
   const [ticketMsg, setTicketMsg] = useState('');
+  const [photoVersion, setPhotoVersion] = useState<number | null>(null);
+
+  async function uploadCandidatePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const out = String(reader.result ?? '');
+          resolve(out.includes(',') ? out.split(',')[1] : out);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch(`${API.APP}/candidates/${auth.user.id}/photo`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+        body: JSON.stringify({ photoBase64: base64 }),
+      });
+      const data = await safeJson<{ photoVersion?: number; error?: string }>(res);
+      if (!res.ok) return notify('error', data.error ?? 'Photo upload failed.');
+      setPhotoVersion(data.photoVersion ?? 2);
+      notify('success', `Photo v${data.photoVersion ?? 2} uploaded. Priority admit card regeneration queued.`);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submitApplication() {
     setBusy(true);
@@ -747,6 +776,12 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
             <button className="ph-btn" style={btnSecondary} onClick={downloadPdf}>Download PDF</button>
             <button className="ph-btn" style={btnPrimary} onClick={loadResult}>View My Result</button>
           </div>
+          <div style={{ marginBottom: 12, padding: 10, background: '#f8fafc', borderRadius: 6, border: '1px solid #e2e8f0', fontSize: 12 }}>
+            <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+              Update Candidate Photo (Priority-10 Card Reissue){photoVersion ? ` · v${photoVersion}` : ''}
+            </label>
+            <input type="file" accept="image/*" disabled={busy} onChange={uploadCandidatePhoto} style={{ fontSize: 12, maxWidth: '100%' }} />
+          </div>
           {admitCard && (
             <div style={{ padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13, marginBottom: 8 }}>
               <StatusBadge label={`CARD: ${admitCard.status}`} tone={admitCard.status === 'READY' ? 'green' : 'amber'} />
@@ -820,12 +855,46 @@ function AdminControlCentre({ auth, notify }: { auth: AuthState; notify: (kind: 
 
   async function refreshDashboard() {
     setMetrics(await (await fetch(`${API.NOTIF}/ops/dashboard`)).json());
-    notify('info', 'Live operational metrics refreshed.');
   }
 
   async function loadConfigs() {
     const data = await (await fetch(`${API.CONFIG}/config`, { headers: { Authorization: `Bearer ${auth.token}` } })).json();
     setConfigs(data.configs ?? []);
+  }
+
+  useEffect(() => {
+    void refreshDashboard();
+    void loadConfigs();
+  }, []);
+
+  async function runAllocationBatch() {
+    const res = await fetch(`${API.ALLOC}/allocations/run`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${auth.token}` },
+    });
+    const data = await safeJson<{ allocated?: number; error?: string }>(res);
+    if (!res.ok) return notify('error', data.error ?? 'Allocation run failed.');
+    notify('success', `Deterministic allocation completed (${data.allocated ?? 0} seats).`);
+    void refreshDashboard();
+  }
+
+  async function drainAdmitCardQueue() {
+    const res = await fetch(`${API.NOTIF}/ops/drain`, { method: 'POST' });
+    if (!res.ok) return notify('error', 'Queue drain failed.');
+    notify('success', 'Admit card & notification queues processed.');
+    void refreshDashboard();
+  }
+
+  async function approvePublishResults() {
+    const res = await fetch(`${API.RESULT}/results/publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+      body: JSON.stringify({ revisionNumber: 1, reason: 'Admin Board Approval' }),
+    });
+    const data = await safeJson<{ published?: boolean; error?: string }>(res);
+    if (!res.ok) return notify('error', data.error ?? 'Result publication failed.');
+    notify('success', 'Results approved and published.');
+    void refreshDashboard();
   }
 
   async function askAi() {
@@ -878,6 +947,17 @@ function AdminControlCentre({ auth, notify }: { auth: AuthState; notify: (kind: 
             ))}
           </div>
         )}
+      </div>
+
+      <div className="ph-card" style={cardStyle}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <h3 style={{ margin: 0 }}>Board Approvals & Operations</h3>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="ph-btn" style={btnSecondary} onClick={runAllocationBatch}>Run Centre Allocation</button>
+            <button className="ph-btn" style={btnPrimary} onClick={drainAdmitCardQueue}>Approve &amp; Process Admit Cards</button>
+            <button className="ph-btn" style={btnPrimary} onClick={approvePublishResults}>Approve &amp; Publish Results</button>
+          </div>
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
@@ -1001,15 +1081,85 @@ function DepartmentPortal({ auth }: { auth: AuthState }) {
 }
 
 function FinancePortal({ auth }: { auth: AuthState }) {
-  const [data, setData] = useState<{ payments: Array<{ id: string; amountPaise: number; status: string }>; refunds: Array<{ id: string; amountPaise: number; status: string }> } | null>(null);
+  const [data, setData] = useState<{
+    payments: Array<{ id: string; candidateId: string; purpose: string; amountPaise: number; gatewayRef: string; status: string }>;
+    refunds: Array<{ id: string; objectionId: string; amountPaise: number; status: string }>;
+    transactions?: Array<{ id: string; paymentId: string; type: string; amountPaise: number; status: string; gatewayRef: string; createdAt: string }>;
+  } | null>(null);
+
   async function loadPayments() {
-    setData(await (await fetch(`${API.PAY}/payments`, { headers: { Authorization: `Bearer ${auth.token}` } })).json());
+    const res = await fetch(`${API.PAY}/payments`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    if (res.ok) setData(await res.json());
   }
+
+  useEffect(() => {
+    void loadPayments();
+  }, []);
+
   return (
-    <div className="ph-card" style={cardStyle}>
-      <h3 style={{ marginTop: 0 }}>Finance & Audit Portal</h3>
-      <button className="ph-btn" style={btnPrimary} onClick={loadPayments}>Load Payments & Refunds</button>
-      {data && <div style={{ marginTop: 12, fontSize: 13 }}><strong>Payments: {data.payments.length}</strong> · <strong>Refunds: {data.refunds.length}</strong></div>}
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div className="ph-card" style={cardStyle}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <h3 style={{ margin: 0 }}>Finance &amp; Audit Portal</h3>
+          <button className="ph-btn" style={btnPrimary} onClick={loadPayments}>Refresh Ledger</button>
+        </div>
+        {data && (
+          <div style={{ marginTop: 12, display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+            <StatusBadge label={`Payments: ${data.payments.length}`} tone="blue" />
+            <StatusBadge label={`Transactions: ${data.transactions?.length ?? 0}`} tone="green" />
+            <StatusBadge label={`Refunds: ${data.refunds.length}`} tone="amber" />
+          </div>
+        )}
+      </div>
+
+      {data && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <div className="ph-card" style={cardStyle}>
+            <h4 style={{ marginTop: 0 }}>Payment Orders</h4>
+            {data.payments.length === 0 ? <p style={{ color: '#64748b', fontSize: 13 }}>No payments recorded.</p> : (
+              data.payments.map((p) => (
+                <div key={p.id} style={{ padding: '8px 0', borderBottom: '1px solid #e2e8f0', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <div>
+                    <strong>{p.purpose}</strong> · ₹{p.amountPaise / 100}
+                    <div style={{ fontSize: 11, color: '#64748b' }}>Ref: <code>{p.gatewayRef}</code> · {p.candidateId}</div>
+                  </div>
+                  <StatusBadge label={p.status} tone={p.status === 'SUCCESS' ? 'green' : 'amber'} />
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="ph-card" style={cardStyle}>
+            <h4 style={{ marginTop: 0 }}>Transaction &amp; Retry Ledger</h4>
+            {!data.transactions?.length ? <p style={{ color: '#64748b', fontSize: 13 }}>No transactions logged.</p> : (
+              data.transactions.map((t) => (
+                <div key={t.id} style={{ padding: '8px 0', borderBottom: '1px solid #e2e8f0', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <div>
+                    <strong>{t.type}</strong> · ₹{t.amountPaise / 100}
+                    <div style={{ fontSize: 11, color: '#64748b' }}><code>{t.gatewayRef}</code> · {new Date(t.createdAt).toLocaleString()}</div>
+                  </div>
+                  <StatusBadge label={t.status} tone={t.status === 'SUCCESS' || t.status === 'COMPLETED' ? 'green' : 'amber'} />
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="ph-card" style={cardStyle}>
+            <h4 style={{ marginTop: 0 }}>Objection Refunds</h4>
+            {data.refunds.length === 0 ? <p style={{ color: '#64748b', fontSize: 13 }}>No refunds issued.</p> : (
+              data.refunds.map((r) => (
+                <div key={r.id} style={{ padding: '8px 0', borderBottom: '1px solid #e2e8f0', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <div>
+                    <strong>₹{r.amountPaise / 100}</strong>
+                    <div style={{ fontSize: 11, color: '#64748b' }}>Objection: <code>{r.objectionId}</code></div>
+                  </div>
+                  <StatusBadge label={r.status} tone="green" />
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

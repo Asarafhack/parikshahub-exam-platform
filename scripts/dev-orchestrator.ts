@@ -108,6 +108,163 @@ export function seedDemoData(): void {
     publishedAt: nowIso,
     snapshots: [snap],
   });
+
+  // Seed realistic demo operational data (applications, payments, transactions, allocations, admit cards, objections, refunds, tickets)
+  const appDemo1 = {
+    id: 'app-demo-1',
+    candidateId: 'user-candidate',
+    pref1DistrictId: 'DIST-1',
+    pref2DistrictId: 'DIST-2',
+    pref3DistrictId: 'DIST-3',
+    requiresGroundFloor: false,
+    requiresScribe: false,
+    feeWaiverEligible: false,
+    status: 'SUBMITTED' as const,
+    submittedAt: nowIso,
+    createdAt: nowIso,
+  };
+  applicationRepo.applications.set(appDemo1.id, appDemo1);
+
+  const payDemo1 = {
+    id: 'pay-demo-1',
+    applicationId: 'app-demo-1',
+    candidateId: 'user-candidate',
+    purpose: 'EXAM_FEE' as const,
+    amountPaise: 50000,
+    status: 'SUCCESS' as const,
+    idempotencyKey: 'seed-exam-fee-1',
+    gatewayRef: 'GW-SEED1001',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  const payDemo2 = {
+    id: 'pay-demo-2',
+    applicationId: 'app-demo-1',
+    candidateId: 'user-candidate',
+    purpose: 'OBJECTION_FEE' as const,
+    amountPaise: 10000,
+    status: 'SUCCESS' as const,
+    idempotencyKey: 'seed-obj-fee-1',
+    gatewayRef: 'GW-SEED1002',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  for (const p of [payDemo1, payDemo2]) {
+    paymentRepo.payments.set(p.id, p);
+    paymentRepo.paymentsByAppPurpose.set(`${p.applicationId}:${p.purpose}`, p);
+    paymentRepo.paymentsByIdempotency.set(p.idempotencyKey, p);
+    paymentRepo.paymentsByGatewayRef.set(p.gatewayRef, p);
+    paymentRepo.transactions.push({
+      id: `txn-${p.id}`,
+      paymentId: p.id,
+      type: 'CHARGE',
+      amountPaise: p.amountPaise,
+      status: 'SUCCESS',
+      gatewayRef: p.gatewayRef,
+      createdAt: nowIso,
+    });
+  }
+
+  const refundDemo1 = {
+    id: 'ref-demo-1',
+    paymentId: 'pay-demo-2',
+    objectionId: 'obj-demo-1',
+    candidateId: 'user-candidate',
+    amountPaise: 10000,
+    status: 'COMPLETED' as const,
+    idempotencyKey: 'seed-refund-obj-1',
+    createdAt: nowIso,
+  };
+  paymentRepo.refunds.set(refundDemo1.id, refundDemo1);
+  paymentRepo.refundsByObjection.set(refundDemo1.objectionId, refundDemo1);
+  paymentRepo.transactions.push({
+    id: 'txn-ref-demo-1',
+    paymentId: 'pay-demo-2',
+    type: 'REFUND',
+    amountPaise: 10000,
+    status: 'COMPLETED',
+    gatewayRef: 'GW-SEED1002',
+    createdAt: nowIso,
+  });
+
+  allocationRepo.allocations.push({
+    id: 'alloc-demo-1',
+    runId: 'run-seed-1',
+    candidateId: 'user-candidate',
+    applicationId: 'app-demo-1',
+    centreId: 'CTR-1',
+    shiftNumber: 1,
+    seatNumber: 12,
+    isGroundFloor: false,
+    hasScribe: false,
+    isActive: true,
+  });
+
+  const qrDemo = 'QR-SEED-USER-CANDIDATE-V1';
+  const cardVersionDemo = {
+    id: 'card-ver-demo-1',
+    admitCardId: 'card-demo-1',
+    version: 1,
+    qrToken: qrDemo,
+    pdfObjectKey: 'admit-cards/user-candidate/v1.pdf',
+    centreId: 'CTR-1',
+    shiftNumber: 1,
+    photoVersion: 1,
+    isValid: true,
+    revokedAt: null,
+    revokeReason: null,
+    createdAt: nowIso,
+  };
+  const cardDemo = {
+    id: 'card-demo-1',
+    candidateId: 'user-candidate',
+    applicationId: 'app-demo-1',
+    currentVersion: 1,
+    status: 'READY' as const,
+    versions: [cardVersionDemo],
+    updatedAt: nowIso,
+  };
+  admitCardRepo.cardsByApp.set('app-demo-1', cardDemo);
+  admitCardRepo.cardsByCandidate.set('user-candidate', cardDemo);
+  admitCardRepo.versionsByQr.set(qrDemo, cardVersionDemo);
+
+  objectionRepo.objections.set('obj-demo-1', {
+    id: 'obj-demo-1',
+    candidateId: 'user-candidate',
+    shiftNumber: 1,
+    questionNo: 42,
+    claimedOption: 'B',
+    rationale: 'Standard NCERT reference proves option B',
+    paymentId: 'pay-demo-2',
+    status: 'UPHELD',
+    expertNotes: 'Verified with textbook committee',
+    refundTriggered: true,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
+
+  supportRepo.tickets.set('tkt-demo-1', {
+    id: 'tkt-demo-1',
+    candidateId: 'user-candidate',
+    category: 'ADMIT_CARD',
+    priority: 'MEDIUM',
+    subject: 'Verify ground-floor seat allocation for Shift 1',
+    assignedTo: null,
+    slaDueAt: nowIso,
+    messages: [
+      {
+        id: 'msg-seed-1',
+        authorId: 'user-candidate',
+        authorRole: 'CANDIDATE',
+        body: 'Requesting confirmation of centre accessibility ramp.',
+        isInternalNote: false,
+        createdAt: nowIso,
+      },
+    ],
+    status: 'OPEN',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
 }
 
 async function main() {

@@ -368,7 +368,11 @@ export function createPaymentApp(
   });
 
   app.get('/payments', requireAuth, requireRole('ADMIN', 'FINANCE_OFFICER'), (_req, res) => {
-    res.json({ payments: [...repo.payments.values()], refunds: [...repo.refunds.values()] });
+    res.json({
+      payments: [...repo.payments.values()],
+      refunds: [...repo.refunds.values()],
+      transactions: repo.transactions,
+    });
   });
 
   app.use(errorHandler);
