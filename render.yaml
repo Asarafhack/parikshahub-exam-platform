@@ -3,7 +3,7 @@ services:
     name: parikshahub
     runtime: node
     plan: free
-    buildCommand: npm ci && npm --workspace=apps/frontend run build
+    buildCommand: npm ci --include=dev && npm --workspace=apps/frontend run build
     startCommand: npm run start:prod
     healthCheckPath: /health
     envVars:
