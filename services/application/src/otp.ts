@@ -55,7 +55,38 @@ export class SmtpEmailTransport implements EmailTransport {
   }
 }
 
+export class BrevoApiEmailTransport implements EmailTransport {
+  name = 'brevo-https-api-transport';
+
+  async sendMail(msg: EmailMessage): Promise<{ accepted: boolean }> {
+    const apiKey = process.env.BREVO_API_KEY;
+    if (!apiKey) throw new Error('BREVO_API_KEY not configured');
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': apiKey,
+        'Content-Type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { email: process.env.MAIL_FROM ?? 'epic786games@gmail.com', name: 'ParikshaHub' },
+        to: [{ email: msg.to }],
+        subject: msg.subject,
+        textContent: msg.text,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Brevo API error (${res.status}): ${errText}`);
+    }
+    return { accepted: true };
+  }
+}
+
 function createDefaultEmailTransport(): EmailTransport {
+  if (!process.env.VITEST && process.env.BREVO_API_KEY) {
+    return new BrevoApiEmailTransport();
+  }
   if (!process.env.VITEST && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
     return new SmtpEmailTransport();
   }
