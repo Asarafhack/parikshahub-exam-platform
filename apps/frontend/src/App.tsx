@@ -534,7 +534,7 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
   const [busy, setBusy] = useState(false);
   const [application, setApplication] = useState<{ id: string; status: string } | null>(null);
   const [payment, setPayment] = useState<{ id: string; gatewayRef: string; status: string; amountPaise: number } | null>(null);
-  const [admitCard, setAdmitCard] = useState<{ status: string; currentVersion: number; qrToken?: string } | null>(null);
+  const [admitCard, setAdmitCard] = useState<{ status: string; currentVersion: number; qrToken?: string; centreId?: string; shiftNumber?: number } | null>(null);
   const [resultData, setResultData] = useState<{ result: { rank: number; rawScore: number; normalisedScore: number; isSelected: boolean; wrongCount: number } } | null>(null);
   const [objection, setObjection] = useState<{ id: string; questionNo: number; shiftNumber: number; claimedOption: string; rationale: string; status: string; refundTriggered: boolean } | null>(null);
   const [tickets, setTickets] = useState<Array<{ id: string; subject: string; status: string }>>([]);
@@ -548,21 +548,28 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
   const [ticketSubject, setTicketSubject] = useState('');
   const [ticketMsg, setTicketMsg] = useState('');
   const [photoVersion, setPhotoVersion] = useState<number | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`${API.ADMIT}/admit-cards/status/${auth.user.id}`, { headers: { Authorization: `Bearer ${auth.token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setAdmitCard(d); })
+      .catch(() => {});
+  }, [auth.user.id, auth.token]);
 
   async function uploadCandidatePhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setBusy(true);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => {
-          const out = String(reader.result ?? '');
-          resolve(out.includes(',') ? out.split(',')[1] : out);
-        };
+        reader.onload = () => resolve(String(reader.result ?? ''));
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+      setPhotoPreview(dataUrl);
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
       const res = await fetch(`${API.APP}/candidates/${auth.user.id}/photo`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
@@ -675,9 +682,11 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
 
   async function loadResult() {
     const res = await fetch(`${API.RESULT}/results/candidate/${auth.user.id}`, { headers: { Authorization: `Bearer ${auth.token}` } });
-    const data = await res.json();
-    if (!res.ok) return notify('error', data.error ?? 'Result not published yet.');
-    setResultData(data);
+    const data = await safeJson<{ result?: { rank: number; rawScore: number; normalisedScore: number; isSelected: boolean; wrongCount: number }; error?: string }>(res);
+    if (!res.ok || !data.result) {
+      return notify('info', 'Result not published yet. Board Admin can approve and publish results from the Admin portal.');
+    }
+    setResultData({ result: data.result });
     notify('success', `Loaded Rank #${data.result.rank}`);
   }
 
@@ -780,12 +789,19 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
             <label style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
               Update Candidate Photo (Priority-10 Card Reissue){photoVersion ? ` · v${photoVersion}` : ''}
             </label>
-            <input type="file" accept="image/*" disabled={busy} onChange={uploadCandidatePhoto} style={{ fontSize: 12, maxWidth: '100%' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {photoPreview && <img src={photoPreview} alt="Candidate preview" width={48} height={48} style={{ borderRadius: 6, objectFit: 'cover', border: '1px solid #cbd5e1' }} />}
+              <input type="file" accept="image/*" disabled={busy} onChange={uploadCandidatePhoto} style={{ fontSize: 12, maxWidth: '100%' }} />
+            </div>
           </div>
           {admitCard && (
             <div style={{ padding: 10, background: '#f8fafc', borderRadius: 6, fontSize: 13, marginBottom: 8 }}>
-              <StatusBadge label={`CARD: ${admitCard.status}`} tone={admitCard.status === 'READY' ? 'green' : 'amber'} />
-              {admitCard.qrToken && <div style={{ marginTop: 4 }}>QR: <code>{admitCard.qrToken}</code></div>}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <StatusBadge label={`CARD: ${admitCard.status}`} tone={admitCard.status === 'READY' ? 'green' : 'amber'} />
+                <span style={{ fontSize: 12, color: '#475569' }}>{auth.user.fullName}</span>
+              </div>
+              {admitCard.centreId && <div style={{ marginTop: 6, fontSize: 12 }}>Centre: <strong>{admitCard.centreId}</strong> · Shift {admitCard.shiftNumber ?? 1} · Card v{admitCard.currentVersion}</div>}
+              {admitCard.qrToken && <div style={{ marginTop: 4, fontSize: 12 }}>QR: <code>{admitCard.qrToken}</code></div>}
             </div>
           )}
           {resultData && (
@@ -848,6 +864,26 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
 function AdminControlCentre({ auth, notify }: { auth: AuthState; notify: (kind: ToastItem['kind'], text: string) => void }) {
   const [metrics, setMetrics] = useState<Record<string, unknown> | null>(null);
   const [configs, setConfigs] = useState<Array<{ key: string; value: unknown; currentVersion: number }>>([]);
+  const [roster, setRoster] = useState<Array<{
+    candidateId: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    photoVersion: number;
+    hasPhoto: boolean;
+    applicationStatus: string;
+    pref1DistrictId: string | null;
+    paymentStatus: string;
+    centreId: string | null;
+    centreName: string | null;
+    districtId: string | null;
+    shiftNumber: number | null;
+    seatNumber: number | null;
+    admitCardStatus: string;
+    admitCardVersion: number;
+    resultRank: number | null;
+    isSelected: boolean | null;
+  }>>([]);
   const [aiQuestion, setAiQuestion] = useState('How many applications are waiting for payment confirmation?');
   const [aiPrompt, setAiPrompt] = useState('Change the application fee to 600');
   const [aiAnswer, setAiAnswer] = useState<string>('');
@@ -862,20 +898,30 @@ function AdminControlCentre({ auth, notify }: { auth: AuthState; notify: (kind: 
     setConfigs(data.configs ?? []);
   }
 
+  async function loadRoster() {
+    const res = await fetch(`${API.NOTIF}/ops/roster`, { headers: { Authorization: `Bearer ${auth.token}` } });
+    if (res.ok) {
+      const data = await res.json();
+      setRoster(data.roster ?? []);
+    }
+  }
+
   useEffect(() => {
     void refreshDashboard();
     void loadConfigs();
+    void loadRoster();
   }, []);
 
   async function runAllocationBatch() {
-    const res = await fetch(`${API.ALLOC}/allocations/run`, {
+    const res = await fetch(`${API.NOTIF}/ops/run-allocation`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${auth.token}` },
     });
-    const data = await safeJson<{ allocated?: number; error?: string }>(res);
+    const data = await safeJson<{ allocated?: number; message?: string; error?: string }>(res);
     if (!res.ok) return notify('error', data.error ?? 'Allocation run failed.');
-    notify('success', `Deterministic allocation completed (${data.allocated ?? 0} seats).`);
+    notify('success', data.message ?? `Deterministic allocation completed (${data.allocated ?? 0} seats).`);
     void refreshDashboard();
+    void loadRoster();
   }
 
   async function drainAdmitCardQueue() {
@@ -883,18 +929,32 @@ function AdminControlCentre({ auth, notify }: { auth: AuthState; notify: (kind: 
     if (!res.ok) return notify('error', 'Queue drain failed.');
     notify('success', 'Admit card & notification queues processed.');
     void refreshDashboard();
+    void loadRoster();
+  }
+
+  async function approveCandidateAdmitCard(candidateId: string, fullName: string) {
+    const res = await fetch(`${API.NOTIF}/ops/issue-admit-card`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
+      body: JSON.stringify({ candidateId }),
+    });
+    const data = await safeJson<{ approved?: boolean; error?: string }>(res);
+    if (!res.ok) return notify('error', data.error ?? 'Could not approve admit card.');
+    notify('success', `Admit card approved & issued for ${fullName}.`);
+    void refreshDashboard();
+    void loadRoster();
   }
 
   async function approvePublishResults() {
-    const res = await fetch(`${API.RESULT}/results/publish`, {
+    const res = await fetch(`${API.NOTIF}/ops/publish-results`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-      body: JSON.stringify({ revisionNumber: 1, reason: 'Admin Board Approval' }),
     });
-    const data = await safeJson<{ published?: boolean; error?: string }>(res);
+    const data = await safeJson<{ published?: boolean; revisionNumber?: number; totalPublished?: number; error?: string }>(res);
     if (!res.ok) return notify('error', data.error ?? 'Result publication failed.');
-    notify('success', 'Results approved and published.');
+    notify('success', `Results Rev ${data.revisionNumber ?? 1} published (${data.totalPublished ?? 0} candidates).`);
     void refreshDashboard();
+    void loadRoster();
   }
 
   async function askAi() {
@@ -958,6 +1018,42 @@ function AdminControlCentre({ auth, notify }: { auth: AuthState; notify: (kind: 
             <button className="ph-btn" style={btnPrimary} onClick={approvePublishResults}>Approve &amp; Publish Results</button>
           </div>
         </div>
+      </div>
+
+      <div className="ph-card" style={cardStyle}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>Candidate Roster, Exam Centres &amp; Individual Approvals</h3>
+          <button className="ph-btn" style={btnSecondary} onClick={loadRoster}>Refresh Roster</button>
+        </div>
+        {roster.length === 0 ? <p style={{ color: '#64748b', fontSize: 13 }}>No candidates registered yet.</p> : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {roster.map((r) => (
+              <div key={r.candidateId} style={{ padding: 12, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, fontSize: 13 }}>
+                <div>
+                  <strong>{r.fullName}</strong> · <span style={{ color: '#475569' }}>{r.email}</span> · {r.phone}
+                  <div style={{ marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <StatusBadge label={`App: ${r.applicationStatus}`} tone={r.applicationStatus === 'SUBMITTED' ? 'green' : 'amber'} />
+                    <StatusBadge label={`Fee: ${r.paymentStatus}`} tone={r.paymentStatus === 'SUCCESS' || r.paymentStatus === 'WAIVED' ? 'green' : 'amber'} />
+                    <StatusBadge label={`Photo v${r.photoVersion}`} tone={r.hasPhoto ? 'blue' : 'amber'} />
+                    <StatusBadge label={`Card: ${r.admitCardStatus}${r.admitCardVersion ? ` v${r.admitCardVersion}` : ''}`} tone={r.admitCardStatus === 'READY' ? 'green' : 'amber'} />
+                    {r.resultRank && <StatusBadge label={`Rank #${r.resultRank}`} tone={r.isSelected ? 'green' : 'blue'} />}
+                  </div>
+                  <div style={{ marginTop: 4, fontSize: 12, color: '#475569' }}>
+                    {r.centreName ? `Exam Centre: ${r.centreName} (${r.centreId}, ${r.districtId}) · Shift ${r.shiftNumber} · Seat #${r.seatNumber}` : `Preferred District: ${r.pref1DistrictId ?? 'Not applied'}`}
+                  </div>
+                </div>
+                <button
+                  className="ph-btn"
+                  style={btnPrimary}
+                  disabled={r.applicationStatus === 'NOT_APPLIED'}
+                  onClick={() => approveCandidateAdmitCard(r.candidateId, r.fullName)}
+                >
+                  Approve Admit Card
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>

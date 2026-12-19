@@ -18,7 +18,7 @@ import { createRecruitmentApp } from '../services/recruitment/src/index.js';
 import { createSupportApp, supportRepo } from '../services/support/src/index.js';
 import { createAIAssistantApp } from '../services/ai-assistant/src/index.js';
 import { wireSystemWorkers } from './system-harness.js';
-import { seedDemoData } from './dev-orchestrator.js';
+import { registerOpsRoutes, seedDemoData } from './dev-orchestrator.js';
 
 async function main() {
   wireSystemWorkers();
@@ -40,28 +40,7 @@ async function main() {
   gateway.use('/api/obj', createObjectionApp());
   gateway.use('/api/result', createResultApp());
   const notifApp = createNotificationApp();
-  notifApp.get('/ops/queues', (_req, res) => res.json({ queues: globalBroker.getStats() }));
-  notifApp.post('/ops/drain', async (_req, res) => {
-    await globalBroker.drainAll();
-    res.json({ drained: true, queues: globalBroker.getStats() });
-  });
-  notifApp.get('/ops/dashboard', (_req, res) => {
-    const apps = [...applicationRepo.applications.values()];
-    const pays = [...paymentRepo.payments.values()];
-    res.json({
-      registeredCandidates: applicationRepo.candidates.size,
-      totalApplications: apps.length,
-      paidApplications: pays.filter((p) => p.status === 'SUCCESS').length,
-      allocatedSeats: allocationRepo.allocations.filter((a) => a.isActive).length,
-      admitCardsReady: [...admitCardRepo.cardsByCandidate.values()].filter((c) => c.status === 'READY').length,
-      objectionsReceived: objectionRepo.objections.size,
-      refundsCompleted: paymentRepo.refunds.size,
-      resultRevisions: resultRepo.revisions.length,
-      openTickets: [...supportRepo.tickets.values()].filter((t) => t.status !== 'RESOLVED').length,
-      queues: globalBroker.getStats(),
-      mode: 'single-port-gateway',
-    });
-  });
+  registerOpsRoutes(notifApp);
   gateway.use('/api/notif', notifApp);
   gateway.use('/api/dept', createDepartmentApp());
   gateway.use('/api/config', createConfigurationApp());

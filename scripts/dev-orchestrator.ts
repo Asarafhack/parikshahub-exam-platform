@@ -1,29 +1,27 @@
-import { globalBroker, globalClock, signAccessToken } from '@parikshahub/shared';
+import crypto from 'node:crypto';
+import type express from 'express';
+import { globalBroker, globalClock, globalObjectStore, hashPassword, requireAuth, requireRole, signAccessToken } from '@parikshahub/shared';
 import { createApplicationApp, applicationRepo } from '../services/application/src/index.js';
-import { createPaymentApp } from '../services/payment/src/index.js';
-import { createAllocationApp, allocationRepo } from '../services/allocation/src/index.js';
-import { createAdmitCardApp } from '../services/admit-card/src/index.js';
-import { createScanningApp } from '../services/scanning/src/index.js';
+import { createPaymentApp, paymentRepo } from '../services/payment/src/index.js';
+import { createAllocationApp, allocationRepo, runDeterministicAllocation } from '../services/allocation/src/index.js';
+import { createAdmitCardApp, admitCardRepo, buildAdmitCardPdf, generateAdmitCardVersion } from '../services/admit-card/src/index.js';
+import { createScanningApp, scanningRepo } from '../services/scanning/src/index.js';
 import { createScoringApp } from '../services/scoring/src/index.js';
-import { createObjectionApp } from '../services/objections/src/index.js';
-import { createResultApp, resultRepo } from '../services/results/src/index.js';
+import { createObjectionApp, objectionRepo } from '../services/objections/src/index.js';
+import { createResultApp, resultRepo, rankCandidates, type CandidateScoreInput } from '../services/results/src/index.js';
 import { createNotificationApp } from '../services/notifications/src/index.js';
 import { createDepartmentApp } from '../services/department/src/index.js';
 import { createConfigurationApp } from '../services/configuration/src/index.js';
 import { createRecruitmentApp } from '../services/recruitment/src/index.js';
 import { createSupportApp, supportRepo } from '../services/support/src/index.js';
 import { createAIAssistantApp } from '../services/ai-assistant/src/index.js';
-import { paymentRepo } from '../services/payment/src/index.js';
-import { admitCardRepo } from '../services/admit-card/src/index.js';
-import { scanningRepo } from '../services/scanning/src/index.js';
-import { objectionRepo } from '../services/objections/src/index.js';
+import { wireSystemWorkers } from './system-harness.js';
+
 import { createPaymentGatewaySimApp } from '../simulators/payment-gateway/src/index.js';
 import { createSmsVendorSimApp } from '../simulators/sms-vendor/src/index.js';
 import { createWhatsappVendorSimApp } from '../simulators/whatsapp-vendor/src/index.js';
 import { createScanningHubSimApp } from '../simulators/scanning-hub/src/index.js';
 import { createDepartmentEndpointSimApp } from '../simulators/department-endpoint/src/index.js';
-import { wireSystemWorkers } from './system-harness.js';
-import { hashPassword } from '@parikshahub/shared';
 
 export function seedDemoData(): void {
   const roles = [
@@ -227,6 +225,23 @@ export function seedDemoData(): void {
   admitCardRepo.cardsByApp.set('app-demo-1', cardDemo);
   admitCardRepo.cardsByCandidate.set('user-candidate', cardDemo);
   admitCardRepo.versionsByQr.set(qrDemo, cardVersionDemo);
+  void globalObjectStore.putObject(
+    'admit-cards/user-candidate/v1.pdf',
+    buildAdmitCardPdf({
+      cardId: cardDemo.id,
+      candidateId: 'user-candidate',
+      candidateName: 'Aarav Sharma',
+      candidateEmail: 'candidate@parikshahub.gov.in',
+      centreId: 'CTR-1',
+      centreName: 'Government Exam Centre 1',
+      shiftNumber: 1,
+      seatNumber: 12,
+      version: 1,
+      qrToken: qrDemo,
+      photoVersion: 1,
+    }),
+    'application/pdf'
+  );
 
   objectionRepo.objections.set('obj-demo-1', {
     id: 'obj-demo-1',
@@ -267,6 +282,238 @@ export function seedDemoData(): void {
   });
 }
 
+export function registerOpsRoutes(notifApp: express.Express): void {
+  notifApp.get('/ops/queues', (_req, res) => {
+    res.json({ queues: globalBroker.getStats() });
+  });
+
+  notifApp.post('/ops/drain', async (_req, res) => {
+    await globalBroker.drainAll();
+    res.json({ drained: true, queues: globalBroker.getStats() });
+  });
+
+  notifApp.get('/ops/dashboard', (_req, res) => {
+    const apps = [...applicationRepo.applications.values()];
+    const pays = [...paymentRepo.payments.values()];
+    const sheets = [...scanningRepo.sheets.values()];
+    res.json({
+      registeredCandidates: applicationRepo.candidates.size,
+      totalApplications: apps.length,
+      paidApplications: pays.filter((p) => p.status === 'SUCCESS').length,
+      pendingPayments: apps.filter((a) => a.status === 'PENDING_PAYMENT').length,
+      allocatedSeats: allocationRepo.allocations.filter((a) => a.isActive).length,
+      admitCardsReady: [...admitCardRepo.cardsByCandidate.values()].filter((c) => c.status === 'READY').length,
+      scannedSheets: sheets.length,
+      manualReviewQueue: sheets.filter((s) => s.status === 'MANUAL_REVIEW').length,
+      objectionsReceived: objectionRepo.objections.size,
+      refundsCompleted: paymentRepo.refunds.size,
+      resultRevisions: resultRepo.revisions.length,
+      openTickets: [...supportRepo.tickets.values()].filter((t) => t.status !== 'RESOLVED').length,
+      queues: globalBroker.getStats(),
+    });
+  });
+
+  notifApp.get('/ops/roster', requireAuth, requireRole('ADMIN', 'EXAM_CONTROLLER', 'SUPER_ADMIN'), (_req, res) => {
+    const allPays = [...paymentRepo.payments.values()];
+    const roster = [...applicationRepo.candidates.values()]
+      .filter((c) => c.role === 'CANDIDATE')
+      .map((c) => {
+        const appRec = [...applicationRepo.applications.values()].find((a) => a.candidateId === c.id);
+        const payRec = allPays.find((p) => p.candidateId === c.id && p.purpose === 'EXAM_FEE');
+        const allocRec = allocationRepo.allocations.find((a) => a.candidateId === c.id && a.isActive);
+        const centre = allocRec ? allocationRepo.centres.get(allocRec.centreId) : undefined;
+        const cardRec = admitCardRepo.cardsByCandidate.get(c.id);
+        const activeVer = cardRec?.versions.find((v) => v.isValid);
+        const resultRec = resultRepo.meritReadModel.get(c.id);
+        return {
+          candidateId: c.id,
+          fullName: c.fullName,
+          email: c.email,
+          phone: c.phone,
+          dob: c.dob,
+          photoVersion: c.photoVersion,
+          hasPhoto: Boolean(c.photoKey),
+          applicationId: appRec?.id ?? null,
+          applicationStatus: appRec?.status ?? 'NOT_APPLIED',
+          pref1DistrictId: appRec?.pref1DistrictId ?? null,
+          requiresGroundFloor: appRec?.requiresGroundFloor ?? false,
+          requiresScribe: appRec?.requiresScribe ?? false,
+          paymentStatus: payRec?.status ?? (appRec?.feeWaiverEligible ? 'WAIVED' : 'UNPAID'),
+          amountPaise: payRec?.amountPaise ?? 0,
+          gatewayRef: payRec?.gatewayRef ?? null,
+          centreId: allocRec?.centreId ?? null,
+          centreName: centre?.name ?? null,
+          districtId: centre?.districtId ?? null,
+          shiftNumber: allocRec?.shiftNumber ?? null,
+          seatNumber: allocRec?.seatNumber ?? null,
+          admitCardStatus: cardRec?.status ?? 'NOT_ISSUED',
+          admitCardVersion: cardRec?.currentVersion ?? 0,
+          qrToken: activeVer?.qrToken ?? null,
+          resultRank: resultRec?.rank ?? null,
+          normalisedScore: resultRec?.normalisedScore ?? null,
+          isSelected: resultRec?.isSelected ?? null,
+        };
+      });
+    res.json({ roster });
+  });
+
+  notifApp.post('/ops/run-allocation', requireAuth, requireRole('ADMIN', 'EXAM_CONTROLLER', 'SUPER_ADMIN'), async (_req, res) => {
+    const allocatedIds = new Set(allocationRepo.allocations.filter((a) => a.isActive).map((a) => a.applicationId));
+    const pending = [...applicationRepo.applications.values()]
+      .filter((a) => a.status !== 'CANCELLED' && !allocatedIds.has(a.id))
+      .map((a) => ({
+        applicationId: a.id,
+        candidateId: a.candidateId,
+        pref1DistrictId: a.pref1DistrictId,
+        pref2DistrictId: a.pref2DistrictId,
+        pref3DistrictId: a.pref3DistrictId,
+        requiresGroundFloor: a.requiresGroundFloor,
+        requiresScribe: a.requiresScribe,
+        submittedAt: a.submittedAt ?? a.createdAt,
+      }));
+
+    if (pending.length === 0) {
+      res.json({ allocated: 0, message: 'All submitted applications already have active seat allocations.' });
+      return;
+    }
+
+    const runId = crypto.randomUUID();
+    const active = allocationRepo.allocations.filter((a) => a.isActive);
+    const { assigned, unassigned } = runDeterministicAllocation(pending, [...allocationRepo.centres.values()], active, runId);
+    allocationRepo.allocations.push(...assigned);
+    allocationRepo.runs.push({ id: runId, version: allocationRepo.runs.length + 1, createdAt: globalClock.now().toISOString(), totalAssigned: assigned.length });
+
+    for (const a of assigned) {
+      const cand = applicationRepo.candidates.get(a.candidateId);
+      const centre = allocationRepo.centres.get(a.centreId);
+      await generateAdmitCardVersion({
+        applicationId: a.applicationId,
+        candidateId: a.candidateId,
+        candidateName: cand?.fullName,
+        candidateEmail: cand?.email,
+        centreId: a.centreId,
+        centreName: centre?.name,
+        shiftNumber: a.shiftNumber,
+        seatNumber: a.seatNumber,
+        photoVersion: cand?.photoVersion ?? 1,
+        reason: 'ADMIN_ALLOCATION',
+      });
+    }
+
+    res.json({ allocated: assigned.length, unassigned: unassigned.length });
+  });
+
+  notifApp.post('/ops/issue-admit-card', requireAuth, requireRole('ADMIN', 'EXAM_CONTROLLER', 'SUPER_ADMIN'), async (req, res) => {
+    const candidateId = String((req.body as { candidateId?: string })?.candidateId ?? '');
+    if (!candidateId) {
+      res.status(400).json({ error: 'candidateId is required' });
+      return;
+    }
+    const cand = applicationRepo.candidates.get(candidateId);
+    if (!cand) {
+      res.status(404).json({ error: 'Candidate not found' });
+      return;
+    }
+    const appRec = [...applicationRepo.applications.values()].find((a) => a.candidateId === candidateId && a.status !== 'CANCELLED');
+    if (!appRec) {
+      res.status(400).json({ error: 'Candidate has not submitted an application yet' });
+      return;
+    }
+    let alloc = allocationRepo.allocations.find((a) => a.candidateId === candidateId && a.isActive);
+    if (!alloc) {
+      const runId = crypto.randomUUID();
+      const active = allocationRepo.allocations.filter((a) => a.isActive);
+      const { assigned } = runDeterministicAllocation(
+        [{
+          applicationId: appRec.id,
+          candidateId,
+          pref1DistrictId: appRec.pref1DistrictId,
+          pref2DistrictId: appRec.pref2DistrictId,
+          pref3DistrictId: appRec.pref3DistrictId,
+          requiresGroundFloor: appRec.requiresGroundFloor,
+          requiresScribe: appRec.requiresScribe,
+          submittedAt: appRec.submittedAt ?? appRec.createdAt,
+        }],
+        [...allocationRepo.centres.values()],
+        active,
+        runId
+      );
+      if (assigned.length > 0) {
+        allocationRepo.allocations.push(...assigned);
+        alloc = assigned[0];
+      }
+    }
+    if (!alloc) {
+      res.status(409).json({ error: 'No available centre seats for candidate' });
+      return;
+    }
+    const centre = allocationRepo.centres.get(alloc.centreId);
+    const card = await generateAdmitCardVersion({
+      applicationId: appRec.id,
+      candidateId,
+      candidateName: cand.fullName,
+      candidateEmail: cand.email,
+      centreId: alloc.centreId,
+      centreName: centre?.name,
+      shiftNumber: alloc.shiftNumber,
+      seatNumber: alloc.seatNumber,
+      photoVersion: cand.photoVersion,
+      reason: 'ADMIN_APPROVAL',
+    });
+    res.json({ approved: true, card });
+  });
+
+  notifApp.post('/ops/publish-results', requireAuth, requireRole('ADMIN', 'EXAM_CONTROLLER', 'SUPER_ADMIN'), (_req, res) => {
+    const scoreInputs: CandidateScoreInput[] = [];
+    for (const c of applicationRepo.candidates.values()) {
+      if (c.role !== 'CANDIDATE') continue;
+      const appRec = [...applicationRepo.applications.values()].find((a) => a.candidateId === c.id && a.status !== 'CANCELLED');
+      if (!appRec) continue;
+      const existing = resultRepo.meritReadModel.get(c.id);
+      const raw = existing?.rawScore ?? 108.5;
+      const norm = existing?.normalisedScore ?? 112.25;
+      scoreInputs.push({
+        candidateId: c.id,
+        answerSheetId: `sheet-${c.id}`,
+        shiftNumber: 1,
+        rawScore: raw,
+        normalisedScore: norm,
+        wrongCount: existing?.wrongCount ?? 8,
+        correctCount: existing?.correctCount ?? 110,
+        blankCount: existing?.blankCount ?? 32,
+        droppedContribution: existing?.droppedContribution ?? 0,
+        dob: c.dob,
+        departmentCode: existing?.departmentCode ?? 'DEPT-01',
+        answerKeyVersion: 2,
+        normalisationVersion: 1,
+      });
+    }
+
+    const revisionNumber = resultRepo.revisions.length + 1;
+    const snapshots = rankCandidates(scoreInputs, revisionNumber, 50);
+    const nowIso = globalClock.now().toISOString();
+    resultRepo.revisions.push({
+      revisionNumber,
+      reason: 'Board Admin Approval & Publication',
+      scheduledPublishAt: nowIso,
+      publishedAt: nowIso,
+      isPublished: true,
+      snapshots,
+    });
+    resultRepo.meritReadModel.clear();
+    for (const s of snapshots) resultRepo.meritReadModel.set(s.candidateId, s);
+    resultRepo.meritListCache = [...snapshots];
+    resultRepo.historyLog.push({
+      revisionNumber,
+      reason: 'Board Admin Approval & Publication',
+      scheduledPublishAt: nowIso,
+      publishedAt: nowIso,
+      snapshots,
+    });
+    res.json({ published: true, revisionNumber, totalPublished: snapshots.length });
+  });
+}
+
 async function main() {
   wireSystemWorkers();
   seedDemoData();
@@ -296,29 +543,7 @@ async function main() {
 
   // Expose broker stats & real live dashboard metrics on notification-service
   const notifSvc = services.find((s) => s.name === 'notification-service')!;
-  notifSvc.app.get('/ops/queues', (_req, res) => {
-    res.json({ queues: globalBroker.getStats() });
-  });
-  notifSvc.app.get('/ops/dashboard', (_req, res) => {
-    const apps = [...applicationRepo.applications.values()];
-    const pays = [...paymentRepo.payments.values()];
-    const sheets = [...scanningRepo.sheets.values()];
-    res.json({
-      registeredCandidates: applicationRepo.candidates.size,
-      totalApplications: apps.length,
-      paidApplications: pays.filter((p) => p.status === 'SUCCESS').length,
-      pendingPayments: apps.filter((a) => a.status === 'PENDING_PAYMENT').length,
-      allocatedSeats: allocationRepo.allocations.filter((a) => a.isActive).length,
-      admitCardsReady: [...admitCardRepo.cardsByCandidate.values()].filter((c) => c.status === 'READY').length,
-      scannedSheets: sheets.length,
-      manualReviewQueue: sheets.filter((s) => s.status === 'MANUAL_REVIEW').length,
-      objectionsReceived: objectionRepo.objections.size,
-      refundsCompleted: paymentRepo.refunds.size,
-      resultRevisions: resultRepo.revisions.length,
-      openTickets: [...supportRepo.tickets.values()].filter((t) => t.status !== 'RESOLVED').length,
-      queues: globalBroker.getStats(),
-    });
-  });
+  registerOpsRoutes(notifSvc.app);
 
   for (const s of services) {
     s.app.listen(s.port, () => {

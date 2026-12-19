@@ -58,17 +58,22 @@ export const admitCardRepo = new AdmitCardRepository();
 export function buildAdmitCardPdf(params: {
   cardId: string;
   candidateId: string;
+  candidateName?: string;
+  candidateEmail?: string;
   centreId: string;
+  centreName?: string;
   shiftNumber: number;
+  seatNumber?: number;
   version: number;
   qrToken: string;
   photoVersion: number;
 }): Buffer {
   const textLines = [
-    'PARIKSHAHUB - OFFICIAL ADMIT CARD',
+    'PARIKSHAHUB - OFFICIAL ADMIT CARD (SAPTAGIRI STATE RECRUITMENT BOARD)',
     `Card ID: ${params.cardId} | Version: v${params.version}`,
+    `Candidate: ${params.candidateName ?? params.candidateId}${params.candidateEmail ? ` (${params.candidateEmail})` : ''}`,
     `Candidate ID: ${params.candidateId}`,
-    `Centre: ${params.centreId} | Shift: ${params.shiftNumber}`,
+    `Exam Centre: ${params.centreName ?? params.centreId} (${params.centreId}) | Shift: ${params.shiftNumber}${params.seatNumber ? ` | Seat: ${params.seatNumber}` : ''}`,
     `Photo Version: v${params.photoVersion}`,
     `QR Verification Token: ${params.qrToken}`,
   ];
@@ -104,8 +109,12 @@ export async function generateAdmitCardVersion(
   input: {
     applicationId: string;
     candidateId: string;
+    candidateName?: string;
+    candidateEmail?: string;
     centreId: string;
+    centreName?: string;
     shiftNumber: number;
+    seatNumber?: number;
     photoVersion: number;
     reason: string;
   },
@@ -157,8 +166,12 @@ export async function generateAdmitCardVersion(
   const pdfBuf = buildAdmitCardPdf({
     cardId: card.id,
     candidateId: input.candidateId,
+    candidateName: input.candidateName,
+    candidateEmail: input.candidateEmail,
     centreId: input.centreId,
+    centreName: input.centreName,
     shiftNumber: input.shiftNumber,
+    seatNumber: input.seatNumber,
     version: nextVer,
     qrToken,
     photoVersion: input.photoVersion,
@@ -245,6 +258,7 @@ export function createAdmitCardApp(
       return;
     }
     res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="ParikshaHub-AdmitCard-${cid}-v${active.version}.pdf"`);
     res.send(pdf);
   });
 
