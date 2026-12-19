@@ -6,6 +6,45 @@ export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
+  html?: string;
+}
+
+function buildOtpEmailHtml(otp: string): string {
+  return `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="background:#0f2a5c;padding:20px 24px;color:#ffffff;">
+          <div style="font-size:18px;font-weight:700;letter-spacing:0.2px;">ParikshaHub</div>
+          <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">Saptagiri State Recruitment Board</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;">
+          <h2 style="margin:0 0 8px;font-size:18px;color:#0f172a;">One-Time Verification Code</h2>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.5;color:#475569;">
+            Use the 6-digit verification code below to verify your email and sign in to ParikshaHub.
+          </p>
+          <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:16px;text-align:center;margin:0 0 18px;">
+            <span style="font-family:'Courier New',monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#1d4ed8;">${otp}</span>
+          </div>
+          <p style="margin:0 0 10px;font-size:13px;color:#475569;">
+            This code expires in <strong>5 minutes</strong>.
+          </p>
+          <p style="margin:0;font-size:12px;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;">
+            Security notice: Never share this code with anyone. Board officials will never ask for your OTP.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td style="background:#f8fafc;padding:14px 24px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+          Saptagiri State Recruitment Board &middot; Automated Security Notification
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 }
 
 export interface EmailTransport {
@@ -50,6 +89,7 @@ export class SmtpEmailTransport implements EmailTransport {
       to: msg.to,
       subject: msg.subject,
       text: msg.text,
+      ...(msg.html ? { html: msg.html } : {}),
     });
     return { accepted: (info.accepted?.length ?? 0) > 0 };
   }
@@ -73,6 +113,7 @@ export class BrevoApiEmailTransport implements EmailTransport {
         to: [{ email: msg.to }],
         subject: msg.subject,
         textContent: msg.text,
+        ...(msg.html ? { htmlContent: msg.html } : {}),
       }),
     });
     if (!res.ok) {
@@ -153,6 +194,7 @@ export class OtpService {
       to: email,
       subject: 'ParikshaHub One-Time Login Code',
       text: `Your ParikshaHub verification code is ${otp}. It expires in 5 minutes. Do not share this code.`,
+      html: buildOtpEmailHtml(otp),
     });
 
     return { sent: true };

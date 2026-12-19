@@ -307,10 +307,25 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
+      const data = await safeJson<{ accessToken?: string; user?: AuthState['user']; error?: string }>(res);
       if (!res.ok) {
         setError(data.error ?? 'Authentication failed. Please verify your code or details.');
-      } else {
+      } else if (mode === 'register') {
+        setMode('otp');
+        setOtp('');
+        const otpRes = await fetch(`${API.APP}/auth/otp/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const otpData = await safeJson<{ message?: string; error?: string }>(otpRes);
+        if (!otpRes.ok) {
+          setNotice('Account created! Click "Send OTP" below to verify your email and sign in.');
+        } else {
+          setNotice(otpData.message ?? `Account created! Enter the 6-digit verification code sent to ${email} to confirm & sign in.`);
+          setOtpCooldown(30);
+        }
+      } else if (data.accessToken && data.user) {
         onSuccess({ token: data.accessToken, user: data.user });
       }
     } catch {
