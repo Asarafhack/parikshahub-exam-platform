@@ -222,7 +222,14 @@ export function createApplicationApp(
     }
     const user = repo.candidatesByEmail.get(email);
     if (user) {
-      await globalOtpService.requestOtp(email);
+      try {
+        await globalOtpService.requestOtp(email);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'SMTP delivery failed';
+        console.error(`[OTP] Email delivery failed for ${email}: ${msg}`);
+        res.status(503).json({ error: 'Email delivery failed. Verify SMTP credentials and Brevo Authorised IPs.' });
+        return;
+      }
     }
     res.json({ message: 'If an eligible account exists for this email, a verification code has been sent.' });
   });

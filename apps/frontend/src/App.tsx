@@ -30,6 +30,16 @@ interface ToastItem {
   text: string;
 }
 
+async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T> {
+  const text = await res.text();
+  if (!text) return {} as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return { error: text } as unknown as T;
+  }
+}
+
 function getDefaultPortalForRole(role: string): string {
   switch (role) {
     case 'CANDIDATE': return '/candidate';
@@ -318,8 +328,8 @@ function LoginPage({ onSuccess }: { onSuccess: (a: AuthState) => void }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
-    const data = await res.json();
-    if (!res.ok) return setError(data.error ?? 'Failed to send OTP.');
+    const data = await safeJson<{ message?: string; error?: string }>(res);
+    if (!res.ok) return setError(data.error ?? `Failed to send OTP (HTTP ${res.status}).`);
     setNotice(data.message ?? 'Verification code sent if account exists.');
     setOtpCooldown(30);
   }
@@ -514,9 +524,40 @@ function CandidatePortal({ auth, notify }: { auth: AuthState; notify: (kind: Toa
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
         body: JSON.stringify({ applicationId: application.id, purpose: 'EXAM_FEE', idempotencyKey: `ui-${application.id}` }),
       });
-      const data = await res.json();
-      if (!res.ok) return notify('error', data.error ?? 'Payment initiation failed.');
+      const data = await safeJson<{
+        payment?: { id: string; gatewayRef: string; status: string; amountPaise: number };
+        razorpayOrderId?: string;
+        razorpayKeyId?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data.payment) return notify('error', data.error ?? 'Payment initiation failed.');
       setPayment(data.payment);
+
+      const Rzp = (window as unknown as { Razorpay?: new (opts: Record<string, unknown>) => { open: () => void } }).Razorpay;
+      if (data.razorpayOrderId && data.razorpayKeyId && Rzp) {
+        const payRef = data.payment.gatewayRef;
+        const rzp = new Rzp({
+          key: data.razorpayKeyId,
+          amount: data.payment.amountPaise,
+          currency: 'INR',
+          name: 'ParikshaHub',
+          description: 'Examination Fee',
+          order_id: data.razorpayOrderId,
+          handler: async () => {
+            const cb = await fetch(`${API.PAY}/payments/callback`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ eventKey: `rzp-${payRef}`, gatewayRef: payRef, status: 'SUCCESS' }),
+            });
+            const cbData = await safeJson<{ payment?: { id: string; gatewayRef: string; status: string; amountPaise: number } }>(cb);
+            if (cbData.payment) setPayment(cbData.payment);
+            notify('success', 'Razorpay Test payment settled.');
+          },
+        });
+        rzp.open();
+        return;
+      }
+
       notify('info', `Payment order created: ₹${data.payment.amountPaise / 100}`);
     } finally {
       setBusy(false);

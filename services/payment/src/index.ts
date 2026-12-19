@@ -118,7 +118,7 @@ export function createPaymentApp(
   });
 
   // Idempotent payment initiation (Invariant 1)
-  app.post('/payments/initiate', requireAuth, validateBody(InitiatePaymentSchema), (req: AuthenticatedRequest, res) => {
+  app.post('/payments/initiate', requireAuth, validateBody(InitiatePaymentSchema), async (req: AuthenticatedRequest, res) => {
     const body = req.body as z.infer<typeof InitiatePaymentSchema>;
     const candidateId = req.user!.sub;
 
@@ -160,6 +160,27 @@ export function createPaymentApp(
     repo.paymentsByAppPurpose.set(appPurposeKey, payment);
     repo.paymentsByIdempotency.set(payment.idempotencyKey, payment);
     repo.paymentsByGatewayRef.set(payment.gatewayRef, payment);
+
+    // Optional Razorpay Test Order when RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET are configured
+    const rzpKey = process.env.RAZORPAY_KEY_ID;
+    const rzpSecret = process.env.RAZORPAY_KEY_SECRET;
+    if (rzpKey && rzpSecret && !process.env.VITEST) {
+      try {
+        const auth = Buffer.from(`${rzpKey}:${rzpSecret}`).toString('base64');
+        const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+          method: 'POST',
+          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: amountPaise, currency: 'INR', receipt: payment.gatewayRef }),
+        });
+        if (rzpRes.ok) {
+          const order = (await rzpRes.json()) as { id: string };
+          res.status(201).json({ payment, deduplicated: false, razorpayOrderId: order.id, razorpayKeyId: rzpKey });
+          return;
+        }
+      } catch {
+        // Fallback to simulator flow if Razorpay unreachable
+      }
+    }
 
     res.status(201).json({ payment, deduplicated: false });
   });
